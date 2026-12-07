@@ -445,3 +445,12 @@ body.code-full>.sidebar,.code-full main>.top{display:none}
 @media(max-height:400px){
   .code-full .workspace-terminal{position:absolute;inset:auto 0 0;height:min(64dvh,190px);z-index:2}
 }
+
+/* Actions stay reachable without replacing the file or folder's primary action. */
+.code-file-row{display:flex;align-items:center;gap:2px;min-width:0}
+.code-file-row .code-file{flex:1;min-width:0}
+.code-rename-action{flex:none;display:inline-grid;place-items:center;width:25px;height:26px;border:0;border-radius:5px;padding:0;color:#bcb0d6;background:transparent;font-size:.9rem}
+.code-rename-action:hover,.code-rename-action:focus-visible{background:#4a3965;color:#fff}
+.file-explorer .code-folder>summary{padding-right:89px}
+.code-rename-dialog #code-rename-path{margin:0;overflow-wrap:anywhere}
+.code-rename-dialog #code-rename-status:empty{display:none}

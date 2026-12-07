@@ -1,5 +1,5 @@
 import { EditorView, basicSetup } from 'codemirror';
-import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, StateEffect, Transaction } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { ensureSyntaxTree, indentRange, indentUnit } from '@codemirror/language';
@@ -44,6 +44,7 @@ const formatPlugins = {
   markdown:() => Promise.all([import('prettier/plugins/markdown')])
 };
 const remote = Annotation.define();
+const refreshDiagnostics = StateEffect.define();
 const phrases = {
   Find:'Buscar', Replace:'Substituir', next:'Próxima', previous:'Anterior',
   all:'Todas', 'match case':'Diferenciar maiúsculas', regexp:'Expressão regular',
@@ -57,7 +58,27 @@ function diagnostic(from,to,message) {
   return {from,to,severity:'error',message,source:'Sintaxe'};
 }
 
-function validate(view,extension) {
+const javaTypes = new Set(['ClassDeclaration','InterfaceDeclaration','EnumDeclaration','RecordDeclaration','AnnotationTypeDeclaration']);
+
+function javaFileDiagnostics(state, tree, filename, onRename) {
+  const issues = [];
+  for (let type = tree?.topNode.firstChild; type; type = type.nextSibling) {
+    if (!javaTypes.has(type.name) || !type.getChild('Modifiers')?.getChild('public')) continue;
+    const identifier = type.getChild(type.name === 'AnnotationTypeDeclaration' ? 'Identifier' : 'Definition');
+    if (!identifier || identifier.from === identifier.to) continue;
+    const publicName = state.doc.sliceString(identifier.from,identifier.to);
+    const expected = publicName+'.java';
+    if (filename === expected) continue;
+    const issue = diagnostic(identifier.from,identifier.to,
+      'O tipo público “'+publicName+'” deve estar no arquivo “'+expected+'”. O arquivo atual é “'+filename+'”.');
+    issue.source = 'Java';
+    if (onRename) issue.actions = [{name:'Renomear para '+expected,apply:() => onRename(expected)}];
+    issues.push(issue);
+  }
+  return issues;
+}
+
+function validate(view,extension,filename,onRename) {
   const {state} = view;
   const source = state.doc.toString();
   if (extension === 'json') return jsonParseLinter()(view);
@@ -76,6 +97,7 @@ function validate(view,extension) {
       errors.push(diagnostic(node.from,Math.min(source.length,Math.max(node.to,node.from+1)),'Confira a sintaxe nesta posição.'));
     }
   }});
+  if (extension === 'java') errors.push(...javaFileDiagnostics(state,tree,filename,onRename));
   return errors;
 }
 
@@ -85,6 +107,7 @@ export function createEditor(parent, callbacks) {
   const indentation = new Compartment();
   const editable = new Compartment();
   let extension = '';
+  let filename = '';
   let wrap = false;
   let spaces = 2;
   let documentVersion = 0;
@@ -108,17 +131,32 @@ export function createEditor(parent, callbacks) {
     });
   }
 
+  function setFilename(path) {
+    documentVersion++;
+    workspaceProblems = [];
+    filename = path.split('/').at(-1);
+    extension = filename.includes('.') ? filename.split('.').at(-1).toLowerCase() : '';
+    spaces = ['py','java','c','h','cpp','hpp'].includes(extension) ? 4 : 2;
+    return modes[extension];
+  }
+
   return {
     load(name,value) {
-      documentVersion++;
-      workspaceProblems = [];
-      extension = name.split('.').at(-1).toLowerCase();
-      const mode = modes[extension];
-      spaces = ['py','java','c','h','cpp','hpp'].includes(extension) ? 4 : 2;
+      const mode = setFilename(name);
       view.setState(EditorState.create({
         doc:value,
         extensions:baseExtensions()
       }));
+      return mode?.[0] || 'Texto';
+    },
+    rename(name) {
+      const mode = setFilename(name);
+      view.dispatch({effects:[
+        language.reconfigure(mode?.[1]() || []),
+        indentation.reconfigure(indentUnit.of(' '.repeat(spaces))),
+        refreshDiagnostics.of(null)
+      ]});
+      forceLinting(view);
       return mode?.[0] || 'Texto';
     },
     hide() { view.dispatch({effects:editable.reconfigure(EditorState.readOnly.of(true))}); },
@@ -141,6 +179,7 @@ export function createEditor(parent, callbacks) {
         return [{...diagnostic(start,to,issue.message),severity:issue.severity === 'warning' ? 'warning' : 'error',
           source:issue.language || 'TypeScript TS'+issue.code}];
       });
+      view.dispatch({effects:refreshDiagnostics.of(null)});
       forceLinting(view);
     },
     wrap() { wrap = !wrap; view.dispatch({effects:wrapping.reconfigure(wrap ? EditorView.lineWrapping : [])}); return wrap; },
@@ -167,7 +206,10 @@ export function createEditor(parent, callbacks) {
       basicSetup,oneDark,EditorState.phrases.of(phrases),language.of(modes[extension]?.[1]() || []),
       wrapping.of(wrap ? EditorView.lineWrapping : []),indentation.of(indentUnit.of(' '.repeat(spaces))),
       editable.of(EditorState.readOnly.of(false)),search({top:true}),lintGutter(),
-      linter(view => [...validate(view,extension),...workspaceProblems],{delay:320}),
+      linter(view => [...validate(view,extension,filename,callbacks.renameFile),...workspaceProblems],{
+        delay:320,needsRefresh:update => update.transactions.some(transaction =>
+          transaction.effects.some(effect => effect.is(refreshDiagnostics)))
+      }),
       keymap.of([
         {key:'Mod-s',run:() => { callbacks.save(); return true; }},
         {key:'Mod-f',run:openSearchPanel},

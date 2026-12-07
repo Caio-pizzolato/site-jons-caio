@@ -4,7 +4,7 @@ Central de estudos com contas individuais. Materiais e respostas pertencem à co
 
 ## Ativar o Supabase
 
-1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql`, `study-public-books.sql`, `code-workspace.sql` e `study-book-drafts.sql` no SQL Editor, uma vez cada.
+1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql`, `study-public-books.sql`, `code-workspace.sql`, `study-book-drafts.sql` e `code-rename.sql` no SQL Editor, uma vez cada.
 2. Em Authentication, habilite novos cadastros e o provedor Email, desabilite **Confirm email** e deixe o login anônimo desabilitado. Defina a senha mínima de oito caracteres no provedor.
 3. Em `public/config.js`, preencha a URL HTTPS do projeto e a chave pública **publishable**. A chave secreta ou de serviço fica fora do código.
 4. Publique a atualização. Ao criar uma conta, escolha o nome de usuário e a senha. Depois, envie a foto e selecione o áudio padrão ou envie um MP3.
@@ -27,11 +27,11 @@ A importação lê arquivos de texto públicos de até 100 KB. Uma conta GitHub 
 
 ### Terminal do projeto
 
-No explorador, **Nova pasta** cria pastas vazias visíveis para os colaboradores. Para atualizar um banco existente, aplique `code-workspace.sql` antes de publicar a nova versão.
+No explorador, **Nova pasta** cria pastas vazias visíveis para os colaboradores. Use o ícone de lápis, o clique direito ou **F2** sobre um item para renomeá-lo. Renomear uma pasta atualiza os caminhos internos e mantém a edição compartilhada dos arquivos abertos. Para atualizar um banco existente, aplique `code-workspace.sql` antes de publicar a nova versão.
 
 **Executar** roda JavaScript, TypeScript, Python, SQLite, Java e C/C++ no navegador. O terminal usa as versões compartilhadas dos arquivos e a edição atual do arquivo aberto. As execuções são individuais e o código não sai do navegador para ser compilado. Use `help`, `run caminho`, `build caminho`, `check`, `packages`, `ls`, `cat`, `clear` e `stop`.
 
-Selecione o arquivo com `main` para executar Java ou C/C++. Java compila os arquivos do projeto com OpenJDK 25. C e C++ usam Clang com C17 e C++20, cabeçalhos do projeto e a biblioteca padrão WASI. Use a seção de entrada do terminal para informar dados ao programa. **Verificar código** mostra diagnósticos do compilador no terminal e marca o arquivo aberto. **Build** oferece CommonJS, o arquivo `.class` selecionado ou um binário `.wasm`, conforme a linguagem.
+Selecione o arquivo com `main` para executar Java ou C/C++. Em Java, o painel **Problemas** aponta quando o nome de um tipo público de nível superior diverge do nome do arquivo e oferece a renomeação correspondente. Java compila os arquivos do projeto com OpenJDK 25. C e C++ usam Clang com C17 e C++20, cabeçalhos do projeto e a biblioteca padrão WASI. Use a seção de entrada do terminal para informar dados ao programa. **Verificar código** mostra diagnósticos do compilador no terminal e marca o arquivo aberto. **Build** oferece CommonJS, o arquivo `.class` selecionado ou um binário `.wasm`, conforme a linguagem.
 
 Os compiladores nativos são baixados no primeiro uso. A hospedagem deve permitir CORS e requisições por intervalo nos arquivos estáticos em `/editor-assets/native/`. Fontes e licenças dos compiladores acompanham os arquivos estáticos em `java/SOURCE.txt` e `cpp/SOURCE.txt`.
 

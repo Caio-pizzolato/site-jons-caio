@@ -107,6 +107,18 @@ export function mountCode(root,client,userId,addToBook) {
         <p id="code-empty" class="empty">Abra um arquivo ou crie um projeto para começar.</p><p class="status" role="status"></p>
       </div>
     </section>
+    <dialog class="code-rename-dialog" aria-labelledby="code-rename-title">
+      <div class="dialog-header"><h2 id="code-rename-title">Renomear</h2></div>
+      <form id="code-rename-form">
+        <p id="code-rename-path" class="meta"></p>
+        <label>Novo nome<input name="name" required maxlength="120" autocomplete="off" spellcheck="false"></label>
+        <div class="actions">
+          <button type="button" class="button" id="code-rename-cancel">Cancelar</button>
+          <button type="submit" class="button primary">Renomear</button>
+        </div>
+        <p class="meta" id="code-rename-status" role="status"></p>
+      </form>
+    </dialog>
     <dialog class="repo-dialog" aria-labelledby="repo-picker-title">
       <div class="dialog-header"><h2 id="repo-picker-title">Escolher repositório</h2><button class="button close" type="button" aria-label="Fechar seletor">×</button></div>
       <p class="meta" id="repo-picker-description"></p>
@@ -152,12 +164,14 @@ export function mountCode(root,client,userId,addToBook) {
     editor = createEditor(surface,{
       change:onEdit,
       save:() => live?.flush(),
+      renameFile:name => { if (current) openRename(current.name,current.id,name); },
       position:(line,column) => { find('#code-position').textContent = 'Ln ' + line + ', Col ' + column; }
     });
   }).catch(() => { editorPromise = undefined; throw Error('O editor não carregou. Tente abrir o arquivo novamente.'); });
   let rooms = [], files = [], savedFolders = [];
   let room, current, live, disposed = false, polling = false;
   let sequence = 0;
+  let filesRequest = 0;
   const report = error => { if (!disposed) status.textContent = error.message || 'A operação falhou.'; };
   const workspace = find('.code-workspace');
   const sidebar = find('#code-explorer');
@@ -214,6 +228,80 @@ export function mountCode(root,client,userId,addToBook) {
 
   const openFolders = new Map();
 
+  const renameDialog = find('.code-rename-dialog');
+  const renameForm = find('#code-rename-form');
+  const renameInput = renameForm.elements.name;
+  const renameStatus = find('#code-rename-status');
+  let renameTarget;
+
+  function openRename(path,fileId,suggestion = '') {
+    if (!room || disposed || renameDialog.open || renameForm.querySelector('[type="submit"]').disabled) return;
+    renameTarget = {roomId:room.id,path,fileId};
+    const name = path.split('/').at(-1);
+    find('#code-rename-title').textContent = fileId ? 'Renomear arquivo' : 'Renomear pasta';
+    find('#code-rename-path').textContent = path;
+    renameStatus.textContent = '';
+    renameInput.value = suggestion || name;
+    renameDialog.showModal();
+    renameInput.focus();
+    const dot = renameInput.value.lastIndexOf('.');
+    renameInput.setSelectionRange(0,fileId && dot > 0 ? dot : renameInput.value.length);
+  }
+
+  function renameControl(node,path,fileId) {
+    const open = () => openRename(path,fileId);
+    node.addEventListener('keydown',event => {
+      if (event.key !== 'F2') return;
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    });
+    node.addEventListener('contextmenu',event => {
+      event.preventDefault();
+      event.stopPropagation();
+      open();
+    });
+    const action = labelButton('✎',event => {
+      event.preventDefault();
+      open();
+    },'code-rename-action');
+    action.title = (fileId ? 'Renomear arquivo ' : 'Renomear pasta ')+path+' (F2)';
+    action.setAttribute('aria-label',action.title);
+    return action;
+  }
+
+  find('#code-rename-cancel').onclick = () => renameDialog.close();
+  wireForm(renameForm,renameStatus,async data => {
+    const request = renameTarget;
+    if (!request || room?.id !== request.roomId) throw Error('O projeto mudou. Abra o item novamente.');
+    const newName = data.get('name').trim();
+    if (!newName || newName === '.' || newName === '..' || /[\\/]/.test(newName)) {
+      throw Error('Informe um nome válido, sem barras.');
+    }
+    if (newName === request.path.split('/').at(-1)) { renameDialog.close(); return; }
+    renameStatus.textContent = 'Renomeando…';
+    const destination = checked(await client.rpc('rename_code_entry',{
+      target_room:request.roomId,source_path:request.path,new_name:newName,target_file:request.fileId || null
+    }));
+    renameDialog.close();
+    if (disposed || room?.id !== request.roomId) return;
+    if (!request.fileId) {
+      const opened = openFolders.get(request.roomId);
+      if (opened) for (const path of [...opened]) {
+        if (path !== request.path && !path.startsWith(request.path+'/')) continue;
+        opened.delete(path);
+        opened.add(destination+path.slice(request.path.length));
+      }
+    }
+    status.textContent = request.fileId ? 'Arquivo renomeado.' : 'Pasta renomeada.';
+    try { await fileList(request.roomId); }
+    catch { if (room?.id === request.roomId) status.textContent = 'Item renomeado. Atualizando o Explorador…'; return; }
+    if (disposed || room?.id !== request.roomId) return;
+    const item = [...find('#file-list').querySelectorAll('[data-path]')].find(node => node.dataset.path === destination);
+    item?.querySelector(request.fileId ? '.code-file' : 'summary')?.focus();
+  });
+
+
   function explorer() {
     const target = find('#file-list');
     const signature = JSON.stringify([current?.id,savedFolders.map(({name}) => name),files.map(({id,name}) => [id,name])]);
@@ -247,6 +335,7 @@ export function mountCode(root,client,userId,addToBook) {
         create.setAttribute('aria-label',create.title);
         actions.append(create);
       }
+      actions.append(renameControl(summary,path));
       summary.append(actions);
       folder.append(summary);
       folder.ontoggle = () => {
@@ -254,7 +343,7 @@ export function mountCode(root,client,userId,addToBook) {
         if (folder.open) opened.add(path);
         else opened.delete(path);
       };
-      const next = [...parent.children].find(child => child.classList.contains('code-file') ||
+      const next = [...parent.children].find(child => child.classList.contains('code-file-row') ||
         (child.classList.contains('code-folder') && child.dataset.path.localeCompare(path) > 0));
       parent.insertBefore(folder,next || null);
       folders.set(path,folder);
@@ -269,7 +358,10 @@ export function mountCode(root,client,userId,addToBook) {
       button.dataset.extension = name.includes('.') ? name.split('.').at(-1).toLowerCase() : '';
       button.title = file.name;
       if (current?.id === file.id) button.setAttribute('aria-current','true');
-      folder.append(button);
+      const row = dom('div','code-file-row');
+      row.dataset.path = file.name;
+      row.append(button,renameControl(row,file.name,file.id));
+      folder.append(row);
     }
   }
 
@@ -279,13 +371,20 @@ export function mountCode(root,client,userId,addToBook) {
   }
 
   async function fileList(roomId) {
+    const request = ++filesRequest;
     const [result,folders] = await Promise.all([
       client.from('code_files').select('id,name,revision').eq('room_id',roomId).order('name').limit(100).then(checked),
       client.from('code_folders').select('name').eq('room_id',roomId).order('name').limit(500).then(checked)
     ]);
-    if (disposed || room?.id !== roomId) return;
+    if (disposed || room?.id !== roomId || request !== filesRequest) return;
     files = result;
     savedFolders = folders;
+    const updated = current && files.find(file => file.id === current.id);
+    if (updated && updated.name !== current.name) {
+      current = {...current,name:updated.name};
+      find('#code-language').textContent = editor.rename(current.name);
+      showFilePath(current.name);
+    }
     explorer();
   }
 
@@ -296,6 +395,11 @@ export function mountCode(root,client,userId,addToBook) {
       editor.set(live.value());
       report(Error('O arquivo atingiu o limite de 100 KB.'));
     } else live.edit(value);
+  }
+
+  function showFilePath(path) {
+    find('#code-title').textContent = path.split('/').at(-1);
+    find('#code-meta').textContent = path.split('/').join(' / ');
   }
 
   async function openFile(item) {
@@ -323,8 +427,7 @@ export function mountCode(root,client,userId,addToBook) {
     find('#code-language').textContent = editor.load(file.name,connection.value());
     find('#code-position').textContent = 'Ln 1, Col 1';
     find('#code-publish').hidden = room.owner_id !== userId || !room.repo;
-    find('#code-title').textContent = file.name.split('/').at(-1);
-    find('#code-meta').textContent = file.name.split('/').join(' / ');
+    showFilePath(file.name);
     find('#editor-tools').hidden = false;
     find('#code-empty').hidden = true;
     if (compactWorkspace.matches) setExplorerVisible(false);
