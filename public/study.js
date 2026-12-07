@@ -3,8 +3,9 @@ import { checked, dom, labelButton, wireForm } from './tool-ui.js';
 const focusLength = 25*60;
 const breakLength = 5*60;
 
-export function mountStudy(root, client, userId) {
+export function mountStudy(root, client, userId, {openBooks, findProfiles}) {
   root.innerHTML = `<header class="page-heading tools-heading"><h1>Painel de estudos</h1><p>Planeje o próximo passo, revise e reserve tempo para se concentrar.</p></header>
+    <div class="actions"><button class="button" id="study-books">Meus livros</button><button class="button" id="study-people">Explorar perfis</button></div>
     <div class="tool-columns">
       <section class="card study-panel">
         <div class="tool-title"><h2>Agenda</h2><span id="agenda-count" class="badge"></span></div>
@@ -33,6 +34,8 @@ export function mountStudy(root, client, userId) {
       </section>
     </div><p class="status" role="status"></p>`;
   const find = selector => root.querySelector(selector);
+  find('#study-books').onclick = openBooks;
+  find('#study-people').onclick = findProfiles;
   const status = find('[role="status"]');
   let rows = [], cardIndex = 0, revealed = false, disposed = false;
   const clockKey = 'estudio-focus-' + userId;

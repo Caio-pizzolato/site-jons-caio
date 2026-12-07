@@ -4,7 +4,7 @@ Central de estudos com contas individuais. Materiais e respostas pertencem à co
 
 ## Ativar o Supabase
 
-1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql` e `github-integration.sql` no SQL Editor, uma vez cada.
+1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql` e `study-public-books.sql` no SQL Editor, uma vez cada.
 2. Em Authentication, habilite novos cadastros e o provedor Email, desabilite **Confirm email** e deixe o login anônimo desabilitado. Defina a senha mínima de oito caracteres no provedor.
 3. Em `public/config.js`, preencha a URL HTTPS do projeto e a chave pública **publishable**. A chave secreta ou de serviço fica fora do código.
 4. Publique a atualização. Ao criar uma conta, escolha o nome de usuário e a senha. Depois, envie a foto e selecione o áudio padrão ou envie um MP3.
@@ -48,3 +48,5 @@ A aba reúne as pastas e os arquivos do Drive em um catálogo pesquisável. O si
 Importe o repositório no painel da Vercel com a raiz do projeto e o preset **Other**. O arquivo `vercel.json` compila o editor e serve a pasta `public`, além da função de publicação.
 
 Para a prévia estática local, rode `npm ci`, `npm run build` e `python -m http.server 8000 --directory public` e abra `http://localhost:8000`. Sem o Supabase configurado, a página exibe o aviso de configuração, sem abrir o acervo.
+
+Para atualizar uma instala\u00e7\u00e3o existente com livros p\u00fablicos, aplique `study-public-books.sql` antes de publicar a nova vers\u00e3o do site. Os livros come\u00e7am privados. O dono pode publicar cada livro no perfil em **Ferramentas de estudo > Meus livros**.

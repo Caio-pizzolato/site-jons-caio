@@ -47,7 +47,7 @@ export async function githubFile(repo,path,ref) {
   return {name:data.path || data.name,content};
 }
 
-export function mountCode(root,client,userId) {
+export function mountCode(root,client,userId,addToBook) {
   root.innerHTML = `<header class="page-heading tools-heading"><h1>Estúdio de código</h1><p>Crie um projeto privado, convide colegas e edite arquivos no mesmo espaço.</p></header>
     <section class="code-workspace" aria-label="Editor de código">
       <aside class="code-sidebar">
@@ -62,11 +62,11 @@ export function mountCode(root,client,userId) {
         <details class="study-details"><summary>Criar projeto</summary>
           <form id="room-create"><label>Nome<input name="title" required maxlength="100"></label>${repoField({mode:'write',empty:'Sem repositório vinculado. Opcional.'})}<button class="button primary" type="submit">Criar projeto</button></form>
         </details>
-        <div id="room-tools" hidden><h2>Arquivos</h2><div id="file-list"></div>
-          <details class="study-details"><summary>Novo arquivo</summary><form id="file-create"><label>Nome<input name="name" required maxlength="120" placeholder="index.js"></label><button class="button" type="submit">Adicionar arquivo</button></form></details>
+        <div id="room-tools" hidden><h2>Explorador</h2><p id="active-folder" class="meta"></p><div id="file-list" class="file-explorer" aria-label="Arquivos do projeto"></div>
+          <details class="study-details"><summary>Novo arquivo</summary><form id="file-create"><label>Caminho no projeto<input name="name" required maxlength="120" placeholder="src/index.js"></label><button class="button" type="submit">Adicionar arquivo</button></form></details>
           <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import">${repoField({mode:'read',empty:'Escolha de onde importar o arquivo.'})}<label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
           <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form">${repoField({mode:'write',empty:'Sem repositório vinculado.'})}<button class="button" type="submit">Salvar vínculo</button></form></details>
-          <details class="study-details" id="invite-tools" hidden><summary>Convidar colega</summary><form id="room-invite"><label>Nome de usuário<input name="username" required maxlength="24"></label><button class="button" type="submit">Convidar</button></form><button class="button" id="room-delete" type="button">Excluir projeto</button></details>
+          <details class="study-details" id="invite-tools" hidden><summary>Convidar colega</summary><label>Buscar por nome de usuário<input id="invite-search" type="search" maxlength="24" autocomplete="off"></label><div class="invite-list" id="invite-list" aria-label="Pessoas cadastradas"></div><p class="meta" id="invite-status" role="status"></p><button class="button" id="room-delete" type="button">Excluir projeto</button></details>
         </div>
       </aside>
       <div class="code-main"><div class="code-header"><div><strong id="code-title">Escolha um projeto</strong><p class="meta" id="code-meta"></p></div><a class="button" id="repo-link" target="_blank" rel="noopener noreferrer" hidden>Ver no GitHub</a></div>
@@ -78,6 +78,7 @@ export function mountCode(root,client,userId) {
             <button class="button" id="code-search" type="button">Buscar</button>
             <button class="button" id="code-wrap" type="button" aria-pressed="false">Quebrar linhas</button>
             <button class="button" id="code-copy" type="button">Copiar</button>
+            <button class="button" id="code-to-book" type="button">Adicionar ao livro</button>
             <button class="button" id="code-download" type="button">Baixar</button>
             <button class="button primary" id="code-publish" type="button" hidden>Publicar no GitHub</button>
           </div>
@@ -119,7 +120,7 @@ export function mountCode(root,client,userId) {
     </dialog>`;
 
   const find = selector => root.querySelector(selector);
-  const status = find('[role="status"]');
+  const status = find('.code-main .status');
   const surface = find('#code-editor');
   const publishDialog = find('.publish-dialog');
   const publishForm = find('#publish-form');
@@ -154,12 +155,15 @@ export function mountCode(root,client,userId) {
     }
   }
 
+  const openFolders = new Map();
+
   function explorer() {
     const target = find('#file-list');
     const signature = JSON.stringify([current?.id,files.map(({id,name}) => [id,name])]);
     if (target.dataset.signature === signature) return;
     target.dataset.signature = signature;
-    const opened = new Set([...target.querySelectorAll('details[open]')].map(folder => folder.dataset.path));
+    const opened = openFolders.get(room.id) || new Set();
+    openFolders.set(room.id,opened);
     target.replaceChildren();
     if (!files.length) target.append(dom('p','meta','Nenhum arquivo ainda.'));
     const folders = new Map([['',target]]);
@@ -174,11 +178,30 @@ export function mountCode(root,client,userId) {
         const folder = dom('details','code-folder');
         folder.dataset.path = path;
         folder.open = opened.has(path) || current?.name.startsWith(path+'/') || false;
-        folder.append(dom('summary','',segment));
-        folders.get(parent).append(folder);
+        if (folder.open) opened.add(path);
+        const folderPath = path;
+        const summary = dom('summary','',segment);
+        const create = labelButton('＋',() => {
+          const form = find('#file-create');
+          form.closest('details').open = true;
+          form.elements.name.value = folderPath+'/';
+          form.elements.name.focus();
+        },'folder-add');
+        create.title = 'Novo arquivo em '+folderPath;
+        create.setAttribute('aria-label',create.title);
+        summary.append(create);
+        folder.append(summary);
+        folder.ontoggle = () => {
+          if (!folder.isConnected) return;
+          if (folder.open) opened.add(folderPath);
+          else opened.delete(folderPath);
+        };
+        const container = folders.get(parent);
+        container.insertBefore(folder,container.querySelector(':scope > .code-file'));
         folders.set(path,folder);
       }
-      const button = labelButton(name,() => openFile(file).catch(report),'code-item');
+      const button = labelButton(name,() => openFile(file).catch(report),'code-item code-file');
+      button.dataset.extension = name.includes('.') ? name.split('.').at(-1).toLowerCase() : '';
       button.title = file.name;
       if (current?.id === file.id) button.setAttribute('aria-current','true');
       folders.get(path).append(button);
@@ -231,7 +254,8 @@ export function mountCode(root,client,userId) {
     find('#code-language').textContent = editor.load(file.name,connection.value());
     find('#code-position').textContent = 'Ln 1, Col 1';
     find('#code-publish').hidden = room.owner_id !== userId || !room.repo;
-    find('#code-title').textContent = file.name;
+    find('#code-title').textContent = file.name.split('/').at(-1);
+    find('#code-meta').textContent = file.name.split('/').join(' / ');
     find('#editor-tools').hidden = false;
     find('#code-empty').hidden = true;
     explorer();
@@ -249,7 +273,13 @@ export function mountCode(root,client,userId) {
     find('#editor-tools').hidden = true;
     find('#code-empty').hidden = false;
     find('#room-tools').hidden = false;
+    find('#active-folder').textContent = item.title;
     find('#invite-tools').hidden = item.owner_id !== userId;
+    find('#invite-search').value = '';
+    find('#invite-list').replaceChildren();
+    find('#invite-status').textContent = '';
+    inviteRequest++;
+    if (item.owner_id === userId && find('#invite-tools').open) void listInvitees();
     find('#room-repo').hidden = item.owner_id !== userId;
     setRepo(item);
     find('#file-list').replaceChildren();
@@ -297,7 +327,11 @@ export function mountCode(root,client,userId) {
 
   wireForm(find('#file-create'),status,async data => {
     const roomId = room.id;
-    await addFile(roomId,data.get('name').trim(),'');
+    const path = data.get('name').trim();
+    if (path.split('/').some(segment => !segment.trim() || ['.','..'].includes(segment)) || path.includes(String.fromCharCode(92))) {
+      throw Error('Informe um caminho válido, como src/index.js.');
+    }
+    await addFile(roomId,path,'');
     find('#file-create').reset();
   });
 
@@ -309,11 +343,76 @@ export function mountCode(root,client,userId) {
     status.textContent = 'Arquivo importado para o projeto.';
   });
 
-  wireForm(find('#room-invite'),status,async data => {
-    checked(await client.rpc('invite_to_code_room',{room:room.id,invited_username:data.get('username')}));
-    find('#room-invite').reset();
-    status.textContent = 'Convite registrado. O projeto aparecerá para a outra conta.';
-  });
+  let inviteRequest = 0;
+  let inviteTimer;
+  const inviteTools = find('#invite-tools');
+  const inviteSearch = find('#invite-search');
+  const inviteList = find('#invite-list');
+  const inviteStatus = find('#invite-status');
+
+  async function listInvitees(after = '') {
+    const target = room;
+    if (disposed || !target || target.owner_id !== userId || !inviteTools.open) return;
+    const request = ++inviteRequest;
+    const name = inviteSearch.value.trim().toLowerCase();
+    if (!after) inviteList.replaceChildren();
+    if (!/^[a-z0-9_]*$/.test(name)) {
+      inviteStatus.textContent = 'Busque por letras, números ou _.';
+      return;
+    }
+    inviteStatus.textContent = 'Carregando pessoas…';
+    try {
+      let query = client.from('flight_profiles').select('user_id,username')
+        .neq('user_id',userId).order('username').limit(21);
+      if (name) query = query.ilike('username','%'+name.replaceAll('_','\\_')+'%');
+      if (after) query = query.gt('username',after);
+      const [people, members] = await Promise.all([
+        query.then(checked),
+        client.from('code_room_members').select('user_id').eq('room_id',target.id).then(checked)
+      ]);
+      if (disposed || request !== inviteRequest || room?.id !== target.id) return;
+      const joined = new Set(members.map(member => member.user_id));
+      inviteStatus.textContent = people.length ? '' : 'Nenhuma pessoa encontrada.';
+      for (const person of people.slice(0,20)) {
+        const button = labelButton('@'+person.username,async () => {
+          button.disabled = true;
+          try {
+            checked(await client.rpc('invite_to_code_room',{room:target.id,invited_username:person.username}));
+            button.textContent = '@'+person.username+' · Com acesso';
+            if (room?.id === target.id) inviteStatus.textContent = 'Acesso concedido a @'+person.username+'.';
+          } catch (error) {
+            button.disabled = false;
+            if (room?.id === target.id) inviteStatus.textContent = error.message;
+          }
+        },'code-item invite-person');
+        if (joined.has(person.user_id)) {
+          button.disabled = true;
+          button.textContent += ' · Com acesso';
+        }
+        inviteList.append(button);
+      }
+      if (people.length > 20) {
+        const more = labelButton('Mais pessoas',() => {
+          more.remove();
+          void listInvitees(people[19].username);
+        });
+        inviteList.append(more);
+      }
+    } catch (error) {
+      if (!disposed && request === inviteRequest) inviteStatus.textContent = error.message;
+    }
+  }
+
+  inviteTools.ontoggle = () => {
+    if (inviteTools.open) void listInvitees();
+    else inviteRequest++;
+  };
+  inviteSearch.oninput = () => {
+    inviteRequest++;
+    inviteList.replaceChildren();
+    clearTimeout(inviteTimer);
+    inviteTimer = setTimeout(listInvitees,180);
+  };
 
   find('#room-delete').onclick = async () => {
     const target = room;
@@ -357,6 +456,9 @@ export function mountCode(root,client,userId) {
   find('#code-copy').onclick = async () => {
     try { await navigator.clipboard.writeText(editor.read()); status.textContent = 'Código copiado.'; }
     catch (error) { report(error); }
+  };
+  find('#code-to-book').onclick = () => {
+    if (current && room && live) addToBook({name:current.name,content:live.value(),project:room.title});
   };
   find('#code-download').onclick = () => {
     const url = URL.createObjectURL(new Blob([editor.read()],{type:'text/plain'}));

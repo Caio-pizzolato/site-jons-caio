@@ -1,3 +1,5 @@
+import { renderBookChapters } from './book-content.js';
+
 const reactions = {
   heart: ['❤️', 'Curtir'],
   laugh: ['😂', 'Rir'],
@@ -59,20 +61,11 @@ function bookPreview(book) {
     intro.textContent = book.introduction;
     details.append(intro);
   }
-  for (const chapter of book.chapters) {
-    const section = document.createElement('details');
-    const heading = document.createElement('summary');
-    const text = document.createElement('p');
-    heading.textContent = chapter.title;
-    text.className = 'reading';
-    text.textContent = chapter.body;
-    section.append(heading,text);
-    details.append(section);
-  }
+  renderBookChapters(details,book.chapters);
   return details;
 }
 
-export function mountCommunity(root, client, userId) {
+export function mountCommunity(root, client, userId, openProfile) {
   root.innerHTML = `
     <section class="community chat-room" aria-labelledby="club-title">
       <header class="chat-room-header">
@@ -179,8 +172,8 @@ export function mountCommunity(root, client, userId) {
       line.className = 'chat-line';
       const byline = document.createElement('div');
       byline.className = 'chat-byline';
-      const title = document.createElement('strong');
-      title.textContent = author.username;
+      const title = button(author.username,'Abrir perfil de '+author.username,() => openProfile(row.user_id));
+      title.classList.add('profile-link');
       const time = document.createElement('time');
       time.dateTime = row.created_at;
       time.textContent = timeFormat.format(date);
