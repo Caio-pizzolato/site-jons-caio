@@ -1,0 +1,173 @@
+import { EditorView, basicSetup } from 'codemirror';
+import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
+import { keymap } from '@codemirror/view';
+import { indentWithTab } from '@codemirror/commands';
+import { ensureSyntaxTree, indentRange, indentUnit } from '@codemirror/language';
+import { closeSearchPanel, openSearchPanel, search } from '@codemirror/search';
+import { linter, lintGutter, openLintPanel } from '@codemirror/lint';
+import { javascript } from '@codemirror/lang-javascript';
+import { python } from '@codemirror/lang-python';
+import { java } from '@codemirror/lang-java';
+import { cpp } from '@codemirror/lang-cpp';
+import { html } from '@codemirror/lang-html';
+import { css } from '@codemirror/lang-css';
+import { json, jsonParseLinter } from '@codemirror/lang-json';
+import { markdown } from '@codemirror/lang-markdown';
+import { sql } from '@codemirror/lang-sql';
+import { oneDark } from '@codemirror/theme-one-dark';
+import { parse } from 'acorn';
+
+const modes = {
+  js: ['JavaScript', javascript, 'babel'],
+  mjs: ['JavaScript', javascript, 'babel'],
+  jsx: ['JSX', () => javascript({jsx:true}), 'babel'],
+  ts: ['TypeScript', () => javascript({typescript:true}), 'typescript'],
+  tsx: ['TSX', () => javascript({typescript:true,jsx:true}), 'typescript'],
+  py: ['Python', python],
+  java: ['Java', java],
+  c: ['C', cpp],
+  h: ['C/C++', cpp],
+  cpp: ['C++', cpp],
+  hpp: ['C++', cpp],
+  html: ['HTML', html, 'html'],
+  css: ['CSS', css, 'css'],
+  json: ['JSON', json, 'json'],
+  md: ['Markdown', markdown, 'markdown'],
+  sql: ['SQL', sql]
+};
+const jsFormat=() => Promise.all([import('prettier/plugins/babel'),import('prettier/plugins/estree')]);
+const formatPlugins = {
+  babel:jsFormat,json:jsFormat,
+  typescript:() => Promise.all([import('prettier/plugins/typescript'),import('prettier/plugins/estree')]),
+  html:() => Promise.all([import('prettier/plugins/html')]),
+  css:() => Promise.all([import('prettier/plugins/postcss')]),
+  markdown:() => Promise.all([import('prettier/plugins/markdown')])
+};
+const remote = Annotation.define();
+const phrases = {
+  Find:'Buscar', Replace:'Substituir', next:'Próxima', previous:'Anterior',
+  all:'Todas', 'match case':'Diferenciar maiúsculas', regexp:'Expressão regular',
+  'by word':'Palavra inteira', replace:'Substituir', 'replace all':'Substituir todas',
+  close:'Fechar', Diagnostics:'Problemas', 'No diagnostics':'Nenhum problema de sintaxe encontrado',
+  'Go to line':'Ir para a linha', go:'Ir', 'current match':'ocorrência atual', 'on line':'na linha'
+};
+
+
+function diagnostic(from,to,message) {
+  return {from,to,severity:'error',message,source:'Sintaxe'};
+}
+
+function validate(view,extension) {
+  const {state} = view;
+  const source = state.doc.toString();
+  if (extension === 'json') return jsonParseLinter()(view);
+  if (extension === 'js' || extension === 'mjs') {
+    try { parse(source,{ecmaVersion:'latest',sourceType:'module'}); return []; }
+    catch (error) {
+      const pos = Math.min(error.pos || 0,source.length);
+      return [diagnostic(pos,Math.min(pos+1,source.length),error.message)];
+    }
+  }
+  if (!modes[extension] || extension === 'md') return [];
+  const tree = ensureSyntaxTree(state,state.doc.length,120);
+  const errors = [];
+  tree?.iterate({enter(node) {
+    if (node.type.isError && errors.length < 30) {
+      errors.push(diagnostic(node.from,Math.min(source.length,Math.max(node.to,node.from+1)),'Confira a sintaxe nesta posição.'));
+    }
+  }});
+  return errors;
+}
+
+export function createEditor(parent, callbacks) {
+  const language = new Compartment();
+  const wrapping = new Compartment();
+  const indentation = new Compartment();
+  const editable = new Compartment();
+  let extension = '';
+  let wrap = false;
+  let spaces = 2;
+  let documentVersion = 0;
+
+  const view = new EditorView({
+    parent,
+    extensions:baseExtensions()
+  });
+
+  function replace(value,selection) {
+    const old = view.state.doc.toString();
+    if (value === old) return;
+    let from = 0, to = old.length, last = value.length;
+    while (from < to && from < last && old[from] === value[from]) from++;
+    while (to > from && last > from && old[to-1] === value[last-1]) { to--; last--; }
+    view.dispatch({
+      changes:{from,to,insert:value.slice(from,last)},
+      selection:selection ? {anchor:Math.min(selection[0] ?? from,value.length),head:Math.min(selection[1] ?? from,value.length)} : undefined,
+      annotations:[remote.of(true),Transaction.addToHistory.of(false)]
+    });
+  }
+
+  return {
+    load(name,value) {
+      documentVersion++;
+      extension = name.split('.').at(-1).toLowerCase();
+      const mode = modes[extension];
+      spaces = ['py','java','c','h','cpp','hpp'].includes(extension) ? 4 : 2;
+      view.setState(EditorState.create({
+        doc:value,
+        extensions:baseExtensions()
+      }));
+      return mode?.[0] || 'Texto';
+    },
+    hide() { view.dispatch({effects:editable.reconfigure(EditorState.readOnly.of(true))}); },
+    set:replace,
+    read:() => view.state.doc.toString(),
+    selection:() => [view.state.selection.main.anchor,view.state.selection.main.head],
+    search:() => openSearchPanel(view),
+    problems:() => openLintPanel(view),
+    wrap() { wrap = !wrap; view.dispatch({effects:wrapping.reconfigure(wrap ? EditorView.lineWrapping : [])}); return wrap; },
+    async format() {
+      const parser = modes[extension]?.[2];
+      if (!parser) {
+        const changes = indentRange(view.state,0,view.state.doc.length);
+        if (!changes.empty) view.dispatch({changes});
+        return 'Indentação ajustada';
+      }
+      const version = documentVersion;
+      const source = view.state.doc.toString();
+      const [{format},plugins] = await Promise.all([import('prettier/standalone'),formatPlugins[parser]()]);
+      const value = await format(source,{parser,plugins,tabWidth:spaces});
+      if (version !== documentVersion) throw Error('O arquivo mudou durante a formatação. Tente novamente.');
+      if (value !== source) view.dispatch({changes:{from:0,to:source.length,insert:value}});
+      return 'Arquivo formatado';
+    },
+    destroy:() => view.destroy()
+  };
+
+  function baseExtensions() {
+    return [
+      basicSetup,oneDark,EditorState.phrases.of(phrases),language.of(modes[extension]?.[1]() || []),
+      wrapping.of(wrap ? EditorView.lineWrapping : []),indentation.of(indentUnit.of(' '.repeat(spaces))),
+      editable.of(EditorState.readOnly.of(false)),search({top:true}),lintGutter(),
+      linter(view => validate(view,extension),{delay:320}),
+      keymap.of([
+        {key:'Mod-s',run:() => { callbacks.save(); return true; }},
+        {key:'Mod-f',run:openSearchPanel},
+        {key:'Escape',run:closeSearchPanel},
+        indentWithTab
+      ]),
+      EditorView.contentAttributes.of({'aria-label':'Código do arquivo','spellcheck':'false'}),
+      EditorView.updateListener.of(update => {
+        if (update.docChanged) {
+          documentVersion++;
+          if (!update.transactions.some(transaction => transaction.annotation(remote))) callbacks.change(update.state.doc.toString());
+        }
+        if (update.docChanged || update.selectionSet) {
+          const position = update.state.selection.main.head;
+          const line = update.state.doc.lineAt(position);
+          callbacks.position(line.number,position-line.from+1);
+        }
+      })
+    ];
+  }
+}

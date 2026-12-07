@@ -285,3 +285,20 @@ main{position:relative;isolation:isolate}
 @media(max-width:510px){.ufop-item{grid-template-columns:auto minmax(0,1fr)}.ufop-item .button{grid-column:2;justify-self:start}.ufop-toolbar{flex-wrap:wrap}}
 .portrait-toggle[hidden]+.workspace{margin-top:auto}
 @media(max-width:740px){.portrait-toggle[hidden]+.workspace{margin:0}}
+.code-mirror{display:block;padding:0}
+.code-mirror>.cm-editor{height:100%;background:#151722}
+.code-mirror .cm-scroller{font-family:ui-monospace,Consolas,monospace}
+.code-mirror .cm-gutters{background:#1a1c2a}
+.code-mirror .cm-panels{background:#211d32;color:var(--ink)}
+.code-mirror .cm-panel input{padding:5px 8px}
+.code-mirror .cm-panel button{color:inherit}
+.code-footer{display:flex;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:.8rem;padding:8px 4px 2px}
+.publish-dialog{width:min(920px,calc(100% - 24px))}
+.publish-sides{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.publish-sides section{min-width:0}
+.publish-sides pre{margin:0;padding:10px;max-height:42dvh;overflow:auto;border:1px solid var(--border);border-radius:8px;background:#151722}
+#publish-status .button{margin-top:6px}
+@media(max-width:600px){.publish-sides{grid-template-columns:1fr}}
+.code-folder{margin:3px 0;padding:4px 0 4px 10px;border:0;border-left:1px solid #3a344e;border-radius:0}
+.code-folder summary{font-size:.86rem;color:#c6b7e4}
+.code-folder .code-item{margin-top:2px}

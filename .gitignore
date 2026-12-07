@@ -1,0 +1,5 @@
+node_modules/
+public/editor.bundle.js
+public/editor-assets/
+.vercel/
+.env*

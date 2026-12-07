@@ -18,7 +18,7 @@ export async function githubFile(repo,path,ref) {
   const bytes = Uint8Array.from(atob(data.content.replace(/\s/g,'')),character => character.charCodeAt(0));
   const content = new TextDecoder('utf-8',{fatal:true}).decode(bytes);
   if (content.includes('\0')) throw Error('O arquivo selecionado não é texto.');
-  return {name:data.name,content};
+  return {name:data.path || data.name,content};
 }
 
 export function mountCode(root,client,userId) {
@@ -26,45 +26,69 @@ export function mountCode(root,client,userId) {
     <section class="code-workspace" aria-label="Editor de código">
       <aside class="code-sidebar"><h2>Projetos</h2><div id="room-list"></div>
         <details class="study-details"><summary>Criar projeto</summary>
-          <form id="room-create"><label>Nome<input name="title" required maxlength="100"></label><label>GitHub público<input name="repo" placeholder="dono/repositório" maxlength="120"></label><button class="button primary" type="submit">Criar projeto</button></form>
+          <form id="room-create"><label>Nome<input name="title" required maxlength="100"></label><label>Repositório GitHub<input name="repo" placeholder="dono/repositório" maxlength="120"></label><button class="button primary" type="submit">Criar projeto</button></form>
         </details>
         <div id="room-tools" hidden><h2>Arquivos</h2><div id="file-list"></div>
           <details class="study-details"><summary>Novo arquivo</summary><form id="file-create"><label>Nome<input name="name" required maxlength="120" placeholder="index.js"></label><button class="button" type="submit">Adicionar arquivo</button></form></details>
           <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import"><label>Repositório público<input name="repo" required maxlength="120" placeholder="dono/repositório"></label><label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
+          <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form"><label>Repositório<input name="repo" placeholder="dono/repositório" maxlength="120"></label><button class="button" type="submit">Salvar vínculo</button></form></details>
           <details class="study-details" id="invite-tools" hidden><summary>Convidar colega</summary><form id="room-invite"><label>Nome de usuário<input name="username" required maxlength="24"></label><button class="button" type="submit">Convidar</button></form><button class="button" id="room-delete" type="button">Excluir projeto</button></details>
         </div>
       </aside>
       <div class="code-main"><div class="code-header"><div><strong id="code-title">Escolha um projeto</strong><p class="meta" id="code-meta"></p></div><a class="button" id="repo-link" target="_blank" rel="noopener noreferrer" hidden>Ver no GitHub</a></div>
         <div id="editor-tools" hidden>
-          <div class="actions code-actions"><button class="button" id="code-save" type="button">Salvar</button><button class="button" id="code-copy" type="button">Copiar</button><button class="button" id="code-download" type="button">Baixar</button><button class="button" id="code-json" type="button">Formatar JSON</button><button class="button" id="code-live" type="button" disabled>Editor ao vivo</button></div>
-          <form class="code-search" id="code-search"><input type="search" name="query" maxlength="200" placeholder="Buscar no arquivo" aria-label="Buscar no arquivo"><button class="button" type="submit">Próxima ocorrência</button></form>
-          <div class="code-surface"><pre id="code-lines" aria-hidden="true"></pre><textarea id="code-editor" aria-label="Código do arquivo" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>
+          <div class="actions code-actions">
+            <button class="button" id="code-save" type="button">Salvar</button>
+            <button class="button" id="code-format" type="button">Formatar</button>
+            <button class="button" id="code-problems" type="button">Problemas</button>
+            <button class="button" id="code-search" type="button">Buscar</button>
+            <button class="button" id="code-wrap" type="button" aria-pressed="false">Quebrar linhas</button>
+            <button class="button" id="code-copy" type="button">Copiar</button>
+            <button class="button" id="code-download" type="button">Baixar</button>
+            <button class="button primary" id="code-publish" type="button" hidden>Publicar no GitHub</button>
+          </div>
+          <div id="code-editor" class="code-surface code-mirror"></div>
+          <div class="code-footer"><span id="code-language"></span><span id="code-position"></span><span>Colaboração ao vivo</span></div>
         </div>
         <p id="code-empty" class="empty">Abra um arquivo ou crie um projeto para começar.</p><p class="status" role="status"></p>
       </div>
-    </section>`;
+    </section>
+    <dialog class="publish-dialog" aria-labelledby="publish-title">
+      <div class="dialog-header"><h2 id="publish-title">Publicar no GitHub</h2><button class="button close" type="button" aria-label="Fechar publicação">×</button></div>
+      <form id="publish-form">
+        <p class="meta" id="publish-repo"></p>
+        <label>Caminho no repositório<input name="path" required maxlength="240"></label>
+        <label>Título do pull request<input name="title" required maxlength="120"></label>
+        <button class="button primary" type="submit">Revisar alterações</button>
+      </form>
+      <div id="publish-review" hidden>
+        <p class="meta" id="publish-target"></p>
+        <div class="publish-sides"><section><h3>No GitHub</h3><pre id="publish-before"></pre></section><section><h3>No Estúdio</h3><pre id="publish-after"></pre></section></div>
+        <div class="actions"><button class="button primary" id="publish-confirm" type="button">Criar pull request</button></div>
+      </div>
+      <p class="status" id="publish-status" role="status"></p>
+    </dialog>`;
 
   const find = selector => root.querySelector(selector);
   const status = find('[role="status"]');
-  const editor = find('#code-editor');
-  const lines = find('#code-lines');
+  const surface = find('#code-editor');
+  const publishDialog = find('.publish-dialog');
+  const publishForm = find('#publish-form');
+  const publishStatus = find('#publish-status');
+  let editor, publishApproval;
+  let editorPromise;
+  const loadEditor = () => editorPromise ||= import('./editor-assets/editor.js').then(({createEditor}) => {
+    if (disposed) return;
+    editor = createEditor(surface,{
+      change:onEdit,
+      save:() => live?.flush(),
+      position:(line,column) => { find('#code-position').textContent = 'Ln ' + line + ', Col ' + column; }
+    });
+  }).catch(() => { editorPromise = undefined; throw Error('O editor não carregou. Tente abrir o arquivo novamente.'); });
   let rooms = [], files = [];
   let room, current, live, disposed = false, polling = false;
-  let composing = false;
   let sequence = 0;
   const report = error => { if (!disposed) status.textContent = error.message || 'A operação falhou.'; };
-
-  function updateLines() {
-    const count = editor.value.split('\n').length;
-    if (lines.dataset.count !== String(count)) {
-      lines.textContent = Array.from({length:count},(_,i) => String(i+1)).join('\n');
-      lines.dataset.count = String(count);
-    }
-    lines.scrollTop = editor.scrollTop;
-    const selection = editor.value.slice(0,editor.selectionStart);
-    const column = selection.length - selection.lastIndexOf('\n');
-    find('#code-meta').textContent = 'Ln ' + selection.split('\n').length + ', Col ' + column;
-  }
 
   function list(items,target,activeId,onSelect) {
     const previous = target.dataset.signature;
@@ -80,6 +104,37 @@ export function mountCode(root,client,userId) {
     }
   }
 
+  function explorer() {
+    const target = find('#file-list');
+    const signature = JSON.stringify([current?.id,files.map(({id,name}) => [id,name])]);
+    if (target.dataset.signature === signature) return;
+    target.dataset.signature = signature;
+    const opened = new Set([...target.querySelectorAll('details[open]')].map(folder => folder.dataset.path));
+    target.replaceChildren();
+    if (!files.length) target.append(dom('p','meta','Nenhum arquivo ainda.'));
+    const folders = new Map([['',target]]);
+    for (const file of files) {
+      const segments = file.name.split('/').filter(Boolean);
+      const name = segments.pop() || file.name;
+      let path = '';
+      for (const segment of segments) {
+        const parent = path;
+        path = path ? path+'/'+segment : segment;
+        if (folders.has(path)) continue;
+        const folder = dom('details','code-folder');
+        folder.dataset.path = path;
+        folder.open = opened.has(path) || current?.name.startsWith(path+'/') || false;
+        folder.append(dom('summary','',segment));
+        folders.get(parent).append(folder);
+        folders.set(path,folder);
+      }
+      const button = labelButton(name,() => openFile(file).catch(report),'code-item');
+      button.title = file.name;
+      if (current?.id === file.id) button.setAttribute('aria-current','true');
+      folders.get(path).append(button);
+    }
+  }
+
   async function roomList() {
     rooms = checked(await client.from('code_rooms').select('id,owner_id,title,repo').order('created_at').limit(100));
     if (!disposed) list(rooms,find('#room-list'),room?.id,openRoom);
@@ -89,17 +144,16 @@ export function mountCode(root,client,userId) {
     const result = checked(await client.from('code_files').select('id,name,revision').eq('room_id',roomId).order('name').limit(100));
     if (disposed || room?.id !== roomId) return;
     files = result;
-    list(files,find('#file-list'),current?.id,openFile);
+    explorer();
   }
 
-  function onEdit() {
-    if (!live || composing) return;
-    const size = utf8.encode(editor.value).length;
+  function onEdit(value) {
+    if (!live) return;
+    const size = utf8.encode(value).length;
     if (size > 100000 && size >= utf8.encode(live.value()).length) {
-      editor.value = live.value();
+      editor.set(live.value());
       report(Error('O arquivo atingiu o limite de 100 KB.'));
-    } else live.edit(editor.value);
-    updateLines();
+    } else live.edit(value);
   }
 
   async function openFile(item) {
@@ -107,38 +161,30 @@ export function mountCode(root,client,userId) {
     live?.close();
     live = undefined;
     current = undefined;
-    editor.disabled = true;
+    editor?.hide();
     find('#editor-tools').hidden = true;
     find('#code-empty').hidden = false;
     status.textContent = 'Conectando ao editor ao vivo…';
     const request = ++sequence;
-    const file = checked(await client.from('code_files').select(fileFields).eq('id',item.id).single());
+    const [data] = await Promise.all([client.from('code_files').select(fileFields).eq('id',item.id).single(),loadEditor()]);
+    const file = checked(data);
     if (disposed || request !== sequence || room?.id !== file.room_id) return;
     const isOpen = () => !disposed && request === sequence;
     const connection = await openLiveFile(client,file,userId,{
-      getSelection:() => isOpen() ? [editor.selectionStart,editor.selectionEnd] : null,
-      onRemote:(value,caret) => {
-        if (!isOpen() || composing) return;
-        const fallback = editor.selectionStart;
-        const scroll = editor.scrollTop;
-        editor.value = value;
-        editor.setSelectionRange(caret?.[0] ?? fallback,caret?.[1] ?? fallback);
-        editor.scrollTop = scroll;
-        updateLines();
-      },
+      getSelection:() => isOpen() ? editor.selection() : null,
+      onRemote:(value,caret) => { if (isOpen()) editor.set(value,caret); },
       onStatus:message => { if (isOpen()) status.textContent = message; }
     });
     if (!isOpen()) { connection.close(); return; }
     live = connection;
     current = file;
-    editor.value = connection.value();
-    editor.disabled = false;
+    find('#code-language').textContent = editor.load(file.name,connection.value());
+    find('#code-position').textContent = 'Ln 1, Col 1';
+    find('#code-publish').hidden = room.owner_id !== userId || !room.repo;
     find('#code-title').textContent = file.name;
     find('#editor-tools').hidden = false;
     find('#code-empty').hidden = true;
-    find('#code-json').hidden = !file.name.toLowerCase().endsWith('.json');
-    updateLines();
-    list(files,find('#file-list'),file.id,openFile);
+    explorer();
   }
 
   async function openRoom(item) {
@@ -154,15 +200,33 @@ export function mountCode(root,client,userId) {
     find('#code-empty').hidden = false;
     find('#room-tools').hidden = false;
     find('#invite-tools').hidden = item.owner_id !== userId;
-    const repoLink = find('#repo-link');
-    repoLink.hidden = !item.repo;
-    if (item.repo) repoLink.href = 'https://github.com/' + item.repo;
-    find('#repo-import').elements.repo.value = item.repo;
+    find('#room-repo').hidden = item.owner_id !== userId;
+    setRepo(item);
     find('#file-list').replaceChildren();
     find('#file-list').dataset.signature = '';
     list(rooms,find('#room-list'),item.id,openRoom);
     await fileList(item.id);
   }
+
+  function setRepo(item) {
+    const repoLink = find('#repo-link');
+    repoLink.hidden = !item.repo;
+    if (item.repo) repoLink.href = 'https://github.com/' + item.repo;
+    find('#repo-import').elements.repo.value = item.repo;
+    find('#repo-link-form').elements.repo.value = item.repo;
+    find('#code-publish').hidden = item.owner_id !== userId || !item.repo;
+  }
+
+  wireForm(find('#repo-link-form'),status,async data => {
+    const target = room;
+    const repo = data.get('repo').trim();
+    if (repo && !repoPattern.test(repo)) throw Error('Informe o repositório no formato dono/nome.');
+    const updated = checked(await client.from('code_rooms').update({repo}).eq('id',target.id).select('id,owner_id,title,repo').single());
+    if (room?.id !== target.id) return;
+    room = updated;
+    setRepo(updated);
+    status.textContent = repo ? 'Vínculo salvo.' : 'Vínculo removido.';
+  });
 
   async function addFile(roomId,name,content) {
     if (!name || utf8.encode(content).length > 100000) throw Error('Confira o nome e o limite de 100 KB.');
@@ -231,62 +295,87 @@ export function mountCode(root,client,userId) {
     finally { polling = false; }
   },2000);
 
-  editor.addEventListener('input',onEdit);
-  editor.addEventListener('compositionstart',() => {
-    composing = true;
-    live?.beginComposition(editor.selectionStart,editor.selectionEnd);
-  });
-  editor.addEventListener('compositionend',event => {
-    composing = false;
-    if (!live) return;
-    live.endComposition(event.data);
-    editor.value = live.value();
-    updateLines();
-  });
-  for (const event of ['keyup','click','scroll','select']) editor.addEventListener(event,updateLines);
-  editor.addEventListener('keydown',event => {
-    if (event.key === 'Tab' && !event.shiftKey) {
-      event.preventDefault();
-      editor.setRangeText('  ',editor.selectionStart,editor.selectionEnd,'end');
-      onEdit();
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-      event.preventDefault();
-      void live?.flush();
-    }
-  });
-  wireForm(find('#code-search'),status,async data => {
-    const query = data.get('query');
-    if (!query) return;
-    const text = editor.value.toLowerCase();
-    const match = text.indexOf(query.toLowerCase(),editor.selectionEnd);
-    const index = match < 0 ? text.indexOf(query.toLowerCase()) : match;
-    if (index < 0) { status.textContent = 'Nenhuma ocorrência encontrada.'; return; }
-    editor.focus();
-    editor.setSelectionRange(index,index+query.length);
-    const line = editor.value.slice(0,index).split('\n').length;
-    editor.scrollTop = Math.max(0,(line-3)*parseFloat(getComputedStyle(editor).lineHeight));
-    updateLines();
-    status.textContent = 'Ocorrência encontrada na linha ' + line + '.';
-  });
   find('#code-save').onclick = () => live?.flush();
+  find('#code-search').onclick = () => editor.search();
+  find('#code-problems').onclick = () => editor.problems();
+  find('#code-wrap').onclick = event => event.currentTarget.setAttribute('aria-pressed',String(editor.wrap()));
+  find('#code-format').onclick = async () => {
+    try { status.textContent = await editor.format(); }
+    catch (error) { report(error); }
+  };
   find('#code-copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(editor.value); status.textContent = 'Código copiado.'; }
+    try { await navigator.clipboard.writeText(editor.read()); status.textContent = 'Código copiado.'; }
     catch (error) { report(error); }
   };
   find('#code-download').onclick = () => {
-    const url = URL.createObjectURL(new Blob([editor.value],{type:'text/plain'}));
+    const url = URL.createObjectURL(new Blob([editor.read()],{type:'text/plain'}));
     const link = dom('a');
     link.href = url;
-    link.download = current.name;
+    link.download = current.name.split('/').at(-1);
     link.click();
     setTimeout(() => URL.revokeObjectURL(url),10000);
   };
-  find('#code-json').onclick = () => {
-    try { editor.value = JSON.stringify(JSON.parse(editor.value),null,2) + '\n'; onEdit(); }
-    catch { report(Error('O JSON contém erros de sintaxe.')); }
+
+  async function requestPublication(body) {
+    const {session} = checked(await client.auth.getSession());
+    if (!session) throw Error('Entre novamente para publicar.');
+    const response = await fetch('/api/github-publish',{
+      method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+      body:JSON.stringify(body)
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || 'Não foi possível publicar.');
+    return result;
+  }
+
+  publishDialog.querySelector('.close').onclick = () => publishDialog.close();
+  publishForm.addEventListener('input',() => {
+    publishApproval = undefined;
+    find('#publish-review').hidden = true;
+    publishStatus.replaceChildren();
+  });
+  find('#code-publish').onclick = () => {
+    publishApproval = undefined;
+    find('#publish-review').hidden = true;
+    publishStatus.replaceChildren();
+    publishForm.elements.path.value = current.name;
+    publishForm.elements.title.value = ('Atualiza ' + current.name).slice(0,120);
+    find('#publish-repo').textContent = room.repo;
+    publishDialog.showModal();
+  };
+
+  wireForm(publishForm,publishStatus,async data => {
+    const candidate = {roomId:room.id,fileId:current.id,path:data.get('path').trim(),title:data.get('title').trim()};
+    await live.flush();
+    const review = await requestPublication({action:'review',...candidate});
+    if (review.after !== editor.read()) throw Error('Ainda há mudanças por sincronizar. Tente revisar novamente em instantes.');
+    publishApproval = {...candidate,reference:review.reference};
+    find('#publish-before').textContent = review.before ?? 'Arquivo novo';
+    find('#publish-after').textContent = review.after;
+    find('#publish-target').textContent = room.repo + ' · ' + review.base + ' · ' + candidate.path;
+    find('#publish-review').hidden = false;
+    publishStatus.textContent = '';
+  });
+
+  find('#publish-confirm').onclick = async event => {
+    if (!publishApproval) return;
+    const button = event.currentTarget;
+    const approval = publishApproval;
+    button.disabled = true;
+    try {
+      await live.flush();
+      const result = await requestPublication({action:'publish',...approval});
+      publishApproval = undefined;
+      find('#publish-review').hidden = true;
+      const link = dom('a','button','Abrir pull request');
+      link.href = result.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      publishStatus.replaceChildren(dom('span','','Pull request criado. '),link);
+    } catch (error) { publishStatus.textContent = error.message; }
+    finally { button.disabled = false; }
   };
 
   roomList().catch(report);
-  return () => { disposed = true; clearInterval(watch); live?.close(); };
+  return () => { disposed = true; clearInterval(watch); live?.close(); editor?.destroy(); };
 }
