@@ -145,3 +145,7 @@ main{position:relative;isolation:isolate}
   .portrait-toggle{grid-column:1/-1;grid-row:3;justify-self:start;margin:0}
   .portrait-toggle+.workspace{grid-column:2;grid-row:1;margin:0}
 }
+.profile-portrait{animation-delay:var(--flight-delay)!important}
+@media(prefers-reduced-motion:reduce){
+  .profile-portrait{left:var(--still-left);top:var(--still-top)}
+}

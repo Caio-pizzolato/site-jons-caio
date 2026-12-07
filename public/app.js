@@ -1,5 +1,6 @@
 import { shared } from './config.js';
 import { examples } from './examples.js';
+import { setPortraits } from './portraits.js';
 import { play } from './game.js';
 
 const paths = {
@@ -15,10 +16,6 @@ const paths = {
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
 const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const read = (key, fallback) => {
-  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
-  catch { return fallback; }
-};
 const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const kinds = {resumo:['Resumo','book',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
 const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena'};
@@ -27,15 +24,15 @@ const dialog = $('#dialog');
 const content = $('#dialog-content');
 const view = $('#view');
 const filters = {search:'',scope:'',type:''};
-let items = configured ? [] : read('estudio-material', []);
-let scores = configured ? [] : read('estudio-scores', []);
-let solved = read('estudio-solved', {});
-let client, session, synced = !configured, disposeGame;
+let items = [];
+let scores = [];
+let solved = {};
+let client, session, profile, synced = false, disposeGame;
+let loading = configured;
 
 const notify = message => { $('#status').textContent = message; };
-const local = (name, value) => localStorage.setItem('estudio-' + name, JSON.stringify(value));
 const allItems = () => [...items, ...examples];
-const canWrite = () => !configured || Boolean(session && synced);
+const canWrite = () => Boolean(session && profile && synced);
 const currentRoute = () => Object.hasOwn(routes, location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
 
 function open(title, body) {
@@ -66,10 +63,20 @@ function render() {
     if (link.dataset.view === page) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  $('#mode').textContent = configured ? (session ? 'Espaço compartilhado' : 'Entrar no espaço') : 'Modo local';
+  $('#account-name').textContent = profile?.username || 'Minha conta';
+  $('#mode').textContent = session ? 'Meu perfil' : 'Entrar';
+  $('.sidebar nav').hidden = !canWrite();
+  $('#add').hidden = !canWrite();
+  $('#portrait-toggle').hidden = !canWrite();
+  if (!canWrite()) {
+    view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Estúdio Pessoal</h1><p>' + (loading ? 'Carregando sua conta…' : configured ? 'Entre para acessar seu espaço privado de estudos.' : 'O banco de dados ainda precisa ser conectado para abrir os cadastros.') + '</p>' + (loading || !configured ? '' : '<button class="button primary" id="start-account">' + (session ? 'Continuar para meu perfil' : 'Entrar ou criar conta') + '</button>') + '</div></section>';
+    const button = $('#start-account');
+    if (button) button.onclick = account;
+    return;
+  }
   if (page === 'jogo') {
     view.innerHTML = '<div class="page-heading"><h1>Arena</h1><p>Pilote um vaga-lume entre cristais e dispute o recorde.</p></div><div id="game"></div>';
-    disposeGame = play($('#game'), scores, canWrite(), saveScore, configured ? session?.user.id : null);
+    disposeGame = play($('#game'), scores, canWrite(), saveScore, session.user.id);
     return;
   }
 
@@ -108,14 +115,15 @@ function showItem(item) {
   }
   if (editable) body += '<div class="actions"><button class="button" id="edit">Editar</button><button class="button" id="remove">Excluir</button></div>';
   open(item.title, body);
-  if (item.type === 'exercicio') $('#answer').onsubmit = event => {
+  if (item.type === 'exercicio') $('#answer').onsubmit = async event => {
     event.preventDefault();
     const answer = Number(new FormData(event.target).get('option'));
+    const {error} = await client.from('personal_answers').upsert({exercise_id:item.id, answer});
+    if (error) { notify('Não foi possível salvar a resposta.'); return; }
     solved = {...solved, [item.id]:answer};
     const feedback = $('#feedback');
     feedback.hidden = false;
     feedback.textContent = (answer === item.answer ? 'Resposta certa! ' : 'Resposta correta: ' + item.options[item.answer] + '. ') + item.explanation;
-    try { local(configured ? 'solved-' + (session?.user.id || 'guest') : 'solved', solved); } catch { notify('O navegador não conseguiu salvar o progresso.'); }
     if (currentRoute() === 'inicio') render();
   };
   if (item.type === 'arquivo') $('#download').onclick = () => {
@@ -132,11 +140,10 @@ function showItem(item) {
       open('Excluir material?', '<p>' + safe(item.title) + '</p><form id="delete"><button class="button primary">Confirmar exclusão</button><p class="meta" role="status"></p></form>');
       $('#delete').onsubmit = event => runForm(event, async () => {
         if (configured) {
-          const {error} = await client.from('materials').delete().eq('id', item.id).select('id').single();
+          const {error} = await client.from('personal_materials').delete().eq('id', item.id).select('id').single();
           if (error) throw error;
         }
         const next = items.filter(entry => entry.id !== item.id);
-        if (!configured) local('material', next);
         items = next;
         dialog.close();
         render();
@@ -208,11 +215,10 @@ function editor(item = {}) {
       }
     }
     if (configured) {
-      const {error} = await client.from('materials').upsert({id:record.id,payload:record}).select('id').single();
+      const {error} = await client.from('personal_materials').upsert({id:record.id,payload:record}).select('id').single();
       if (error) throw error;
     }
     const next = [record, ...items.filter(entry => entry.id !== record.id)];
-    if (!configured) local('material', next);
     items = next;
     dialog.close();
     render();
@@ -232,72 +238,132 @@ async function runForm(event, task) {
   } finally { button.disabled = false; }
 }
 
+const fields = 'user_id,username,avatar,sound';
+const accountDomain = '@estudio-pessoal.example.com';
+const usernamePattern = /^[a-z0-9_]{3,24}$/;
+
+async function queryAll(build) {
+  const results = [];
+  for (let offset = 0; ; offset += 20) {
+    const {data,error} = await build().range(offset,offset+19);
+    if (error) throw error;
+    results.push(...data);
+    if (data.length < 20) return results;
+  }
+}
+
 async function refresh() {
-  const [materials, ranking] = await Promise.all([
-    client.from('materials').select('payload').order('created_at',{ascending:false}),
-    client.from('ranking').select('user_id,name,score').order('score',{ascending:false})
+  const own = await client.from('flight_profiles').select(fields).eq('user_id',session.user.id).maybeSingle();
+  if (own.error) throw own.error;
+  profile = own.data;
+  if (!profile) return;
+  const [materials, ranking, answers, portraits] = await Promise.all([
+    queryAll(() => client.from('personal_materials').select('payload').order('created_at',{ascending:false}).order('id')),
+    client.from('personal_ranking').select('user_id,name,score').order('score',{ascending:false}).limit(10),
+    queryAll(() => client.from('personal_answers').select('exercise_id,answer').order('exercise_id')),
+    queryAll(() => client.from('flight_profiles').select(fields).order('user_id'))
   ]);
-  if (materials.error || ranking.error) throw materials.error || ranking.error;
-  items = materials.data.map(row => row.payload);
+  if (ranking.error) throw ranking.error;
+  items = materials.map(row => row.payload);
   scores = ranking.data;
+  solved = Object.fromEntries(answers.map(row => [row.exercise_id,row.answer]));
+  setPortraits(portraits);
   synced = true;
 }
 
-async function saveScore(name, score) {
-  if (!canWrite()) throw Error('Entre no espaço compartilhado para registrar sua pontuação.');
-  if (configured) {
-    const {error} = await client.rpc('save_score', {new_score:score});
-    if (error) throw error;
-    const ranking = await client.from('ranking').select('user_id,name,score').order('score',{ascending:false});
-    if (ranking.error) throw ranking.error;
-    scores = ranking.data;
-  } else {
-    const best = scores.find(row => norm(row.name) === norm(name));
-    if (best && best.score >= score) return scores;
-    const next = [...scores.filter(row => norm(row.name) !== norm(name)), {name,score}].sort((a,b) => b.score-a.score);
-    local('scores', next);
-    scores = next;
-  }
+async function saveScore(_name, score) {
+  if (!canWrite()) throw Error('Entre no seu perfil para registrar a pontuação.');
+  const {error} = await client.rpc('save_personal_score', {new_score:score});
+  if (error) throw error;
+  const ranking = await client.from('personal_ranking').select('user_id,name,score').order('score',{ascending:false}).limit(10);
+  if (ranking.error) throw ranking.error;
+  scores = ranking.data;
   return scores;
 }
 
-function account() {
-  if (!configured) {
-    open('Modo local', '<p>Os materiais, as respostas e o placar ficam salvos neste navegador. O modo compartilhado usa contas individuais e um acervo comum.</p>');
+function mediaData(file, allowed, maxBytes, label) {
+  if (!file?.size || !allowed.includes(file.type) || file.size > maxBytes) {
+    throw Error('Escolha ' + label + ' no formato e tamanho indicados.');
+  }
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error('Não foi possível ler o arquivo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function profileEditor() {
+  const username = session.user.email.split('@')[0];
+  open(profile ? 'Editar foto e áudio' : 'Complete seu perfil',
+    '<p>Outras pessoas logadas poderão ver a foto e tocar o áudio que você escolher aqui.</p><form id="profile-editor"><label>Foto JPG, PNG ou WebP (até 250 KB)<input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" ' + (profile ? '' : 'required') + '></label><label>Áudio do rosto<select name="soundChoice">' + (profile ? '<option value="keep">Manter áudio atual</option>' : '') + '<option value="default">Você vem almoçar?</option><option value="upload">Enviar meu MP3</option></select></label><label id="mp3" hidden>MP3 (até 1 MB)<input type="file" name="sound" accept="audio/mpeg,.mp3"></label><button class="button primary">Salvar perfil</button><p class="meta" role="status"></p></form><button type="button" class="button" id="profile-back">Voltar</button>');
+  const form = $('#profile-editor');
+  form.elements.soundChoice.onchange = () => {
+    const upload = form.elements.soundChoice.value === 'upload';
+    $('#mp3').hidden = !upload;
+    form.elements.sound.required = upload;
+  };
+  $('#profile-back').onclick = () => profile ? account() : dialog.close();
+  form.onsubmit = event => runForm(event, async () => {
+    const data = new FormData(form);
+    const file = data.get('avatar');
+    const avatar = file.size ? await mediaData(file,['image/jpeg','image/png','image/webp'],250*1024,'uma foto') : profile?.avatar;
+    const choice = data.get('soundChoice');
+    const sound = choice === 'upload' ? await mediaData(data.get('sound'),['audio/mpeg','audio/mp3'],1048576,'um MP3') :
+      choice === 'keep' ? profile.sound : null;
+    const result = await client.from('flight_profiles').upsert({user_id:session.user.id,username,avatar,sound});
+    if (result.error) throw result.error;
+    await refresh();
+    render();
+    dialog.close();
+  });
+}
+
+function account(signingUp = false) {
+  if (!client) {
+    open('Estúdio Pessoal', '<p>' + (configured ? 'Não foi possível conectar. Recarregue a página para tentar novamente.' : 'O cadastro estará disponível quando o Supabase for configurado.') + '</p>');
     return;
   }
-  if (!client) { open('Espaço compartilhado', '<p>Não foi possível conectar. Recarregue a página para tentar novamente.</p>'); return; }
   if (session) {
-    open('Espaço compartilhado', '<p>' + safe(session.user.email) + '</p><form id="sync"><button class="button primary">Atualizar acervo e placar</button><p class="meta" role="status"></p></form><form id="logout"><button class="button">Sair</button><p class="meta" role="status"></p></form>');
-    $('#sync').onsubmit = event => runForm(event, async () => { await refresh(); render(); dialog.close(); notify('Acervo e placar atualizados.'); });
+    open(profile ? 'Meu perfil' : 'Minha conta', '<p>' + safe(session.user.email.split('@')[0]) + '</p><div class="actions"><button class="button primary" id="edit-profile">' + (profile ? 'Editar foto e áudio' : 'Completar perfil') + '</button></div><form id="logout" class="actions"><button class="button">Sair</button><p class="meta" role="status"></p></form>' + (profile && !synced ? '<form id="retry" class="actions"><button class="button">Tentar carregar novamente</button><p class="meta" role="status"></p></form>' : ''));
+    $('#edit-profile').onclick = profileEditor;
+    const retry = $('#retry');
+    if (retry) retry.onsubmit = event => runForm(event, async () => { await refresh(); render(); dialog.close(); });
     $('#logout').onsubmit = event => runForm(event, async () => {
       const {error} = await client.auth.signOut({scope:'local'});
       if (error) throw error;
-      session = undefined;
+      session = profile = undefined;
       synced = false;
       items = [];
       scores = [];
       solved = {};
+      setPortraits(null);
       dialog.close();
       render();
     });
     return;
   }
-  open('Entrar no espaço compartilhado', '<form id="login">' + input('email','E-mail','','type="email" required autocomplete="username"') + input('password','Senha','','type="password" required autocomplete="current-password"') + '<button class="button primary">Entrar</button><p class="meta" role="status"></p></form>');
+  const action = signingUp ? 'Criar conta' : 'Entrar';
+  open(action, '<form id="login">' + input('username','Nome de usuário','','required minlength="3" maxlength="24" autocomplete="username"') + '<p class="meta">Use de 3 a 24 letras sem acento, números ou _. Seu nome de usuário aparecerá com o rosto voador e no placar.</p>' + input('password','Senha','','type="password" required minlength="8" maxlength="72" autocomplete="' + (signingUp ? 'new-password' : 'current-password') + '"') + '<button class="button primary">' + action + '</button><p class="meta" role="status"></p></form><button type="button" class="button" id="switch-auth">' + (signingUp ? 'Já tenho conta' : 'Criar conta') + '</button>');
+  $('#switch-auth').onclick = () => account(!signingUp);
   $('#login').onsubmit = event => runForm(event, async () => {
     const values = new FormData(event.target);
-    const {data,error} = await client.auth.signInWithPassword({email:values.get('email'),password:values.get('password')});
-    if (error) throw Error('Confira o e-mail e a senha.');
-    session = data.session;
-    solved = read('solved-' + session.user.id, {});
+    const username = values.get('username').trim().toLowerCase();
+    if (!usernamePattern.test(username)) throw Error('Confira o formato do nome de usuário.');
+    const credentials = {email:username + accountDomain,password:values.get('password')};
+    const result = signingUp ? await client.auth.signUp(credentials) : await client.auth.signInWithPassword(credentials);
+    if (result.error) throw Error(signingUp ? 'Não foi possível criar a conta. Verifique se o nome está disponível e tente novamente.' : 'Confira o usuário e a senha.');
+    if (!result.data.session) throw Error('O cadastro está aguardando a configuração de autenticação.');
+    session = result.data.session;
     try { await refresh(); }
     finally { render(); }
-    dialog.close();
+    if (profile) dialog.close();
+    else profileEditor();
   });
 }
 
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
-$('#account').onclick = account;
+$('#account').onclick = () => account();
 $('#add').onclick = () => editor();
 window.addEventListener('hashchange', () => { if (location.hash !== '#conteudo') render(); });
 render();
@@ -305,11 +371,24 @@ if (configured) {
   try {
     const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
     client = createClient(shared.url, shared.key);
+    client.auth.onAuthStateChange((event, nextSession) => {
+      if (session && (event === 'SIGNED_OUT' ||
+        (event === 'SIGNED_IN' && nextSession.user.id !== session.user.id))) {
+        session = profile = undefined;
+        synced = false;
+        items = [];
+        scores = [];
+        solved = {};
+        setPortraits(null);
+        dialog.close();
+        render();
+      }
+    });
     const {data,error} = await client.auth.getSession();
     if (error) throw error;
-    session = data.session;
-    solved = session ? read('solved-' + session.user.id, {}) : {};
+    if (data.session?.user.email?.endsWith(accountDomain)) session = data.session;
     if (session) await refresh();
   } catch (error) { notify('Falha ao carregar o espaço compartilhado.'); }
+  loading = false;
   render();
 }

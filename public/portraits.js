@@ -1,5 +1,10 @@
 const group = document.querySelector('.portrait-flight');
-const portraits = [...group.querySelectorAll('.portrait')];
+const originals = [...group.querySelectorAll('.portrait')];
+let portraits = originals;
+let signedIn = false;
+let enabled = true;
+const played = new Set();
+const defaultSound = '/voce-vem-almocar.mp3';
 const toggle = document.querySelector('#portrait-toggle');
 const preference = 'estudio-rostos-desativados';
 const audio = document.querySelector('#portrait-audio');
@@ -21,13 +26,14 @@ function finish(completed, failed = false) {
     status.hidden = false;
     status.textContent = 'Não foi possível tocar o áudio. Clique na foto para tentar novamente.';
   }
+  if (completed) played.add(selected.dataset.id || selected.querySelector('img').getAttribute('src'));
   selected.hidden = completed;
   portraits.forEach(button => { button.disabled = false; });
 }
 
-for (const button of portraits) {
-  button.addEventListener('click', async () => {
-    if (active) return;
+group.addEventListener('click', async event => {
+    const button = event.target.closest('.portrait');
+    if (!button || active) return;
     const start = button.getBoundingClientRect();
     const hadFocus = document.activeElement === button;
     active = button;
@@ -50,19 +56,19 @@ for (const button of portraits) {
     }
 
     try {
-      audio.currentTime = 0;
+      audio.src = button.dataset.sound || defaultSound;
       await audio.play();
     } catch {
-      finish(false, true);
+      if (active === button) finish(false, true);
     }
-  });
-}
+});
 
 audio.addEventListener('ended', () => finish(true));
 audio.addEventListener('error', () => finish(false, true));
 
-function setEnabled(enabled) {
-  group.hidden = !enabled;
+function setEnabled(value) {
+  enabled = value;
+  group.hidden = !signedIn || !enabled;
   toggle.setAttribute('aria-pressed', String(enabled));
   if (!enabled) {
     finish(false);
@@ -77,8 +83,34 @@ try {
 }
 
 toggle.addEventListener('click', () => {
-  const enabled = group.hidden;
-  setEnabled(enabled);
+  setEnabled(!enabled);
   try { localStorage.setItem(preference, String(!enabled)); }
   catch { /* The current page still honors the setting. */ }
 });
+
+export function setPortraits(profiles) {
+  finish(false);
+  signedIn = Boolean(profiles);
+  const generated = (profiles || []).map((profile,index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'portrait profile-portrait' + (index % 2 ? ' portrait-second' : '');
+    button.dataset.id = profile.user_id;
+    button.style.setProperty('--flight-delay', '-' + ((index + 1) * 8.4 % 22) + 's');
+    button.style.setProperty('--still-left', (15 + index * 13 % 65) + '%');
+    button.style.setProperty('--still-top', (17 + index * 19 % 54) + '%');
+    button.setAttribute('aria-label', 'Tocar áudio de ' + profile.username);
+    if (profile.sound) button.dataset.sound = profile.sound;
+    const image = document.createElement('img');
+    image.alt = '';
+    image.src = profile.avatar;
+    button.append(image);
+    return button;
+  });
+  portraits = signedIn ? [...originals, ...generated] : originals;
+  for (const button of portraits) {
+    button.hidden = played.has(button.dataset.id || button.querySelector('img').getAttribute('src'));
+  }
+  group.replaceChildren(...portraits);
+  setEnabled(enabled);
+}

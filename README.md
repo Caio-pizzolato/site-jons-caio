@@ -1,28 +1,20 @@
-# Estúdio de Estudos
+# Estúdio Pessoal
 
-Biblioteca de Caio e Jons para matérias da faculdade e estudos pessoais. Inclui resumos, livros com capítulos, exercícios comentados, arquivos de até 1 MB e a Arena de recordes.
+Central de estudos com contas individuais. Materiais e respostas pertencem à conta que os criou. O nome de usuário, a foto voadora, o áudio selecionado e o placar da Arena ficam visíveis a visitantes autenticados.
 
-## Publicação na Vercel
+## Ativar o Supabase
 
-Importe este repositório no painel da Vercel, usando a raiz do projeto e o preset **Other**. O arquivo `vercel.json` serve a pasta `public` sem compilação. O modo local funciona assim que o site é publicado. Seus dados ficam no navegador e estão sujeitos ao limite de armazenamento dele.
+1. Abra um projeto Supabase e execute `supabase.sql` no SQL Editor uma vez.
+2. Em Authentication, habilite novos cadastros e o provedor Email, desabilite **Confirm email** e deixe o login anônimo desabilitado. Defina a senha mínima de oito caracteres no provedor.
+3. Em `public/config.js`, preencha a URL HTTPS do projeto e a chave pública **publishable**. A chave secreta ou de serviço fica fora do código.
+4. Publique a atualização. Ao criar uma conta, escolha o nome de usuário e a senha. Depois, envie a foto e selecione o áudio padrão ou envie um MP3.
 
-Para prévia local, rode `python -m http.server 8000 --directory public` a partir da raiz e abra `http://localhost:8000`.
+O Supabase Auth usa um endereço interno derivado do nome de usuário. O cadastro atual não coleta e-mail real, por isso não oferece recuperação de senha por e-mail. Use um projeto Supabase dedicado ao site.
 
-## Acervo privado e placar compartilhado
+Fotos JPG, PNG ou WebP podem ter até 250 KB. Áudios MP3 e arquivos de estudo podem ter até 1 MB cada. Quem já usou o modo local precisa recolocar os materiais na nova conta. Se o esquema compartilhado antigo já foi instalado, o novo SQL preserva as linhas antigas e retira seu acesso pela aplicação. A titularidade dessas linhas só pode ser atribuída por quem conhece sua origem.
 
-1. Crie um projeto Supabase e execute `supabase.sql` no SQL Editor uma vez.
-2. Em Authentication, desative cadastros públicos e crie as duas contas em Users. Copie os dois IDs.
-3. Adicione as contas à lista de membros no SQL Editor, substituindo os UUIDs pelos IDs reais.
+## Publicar na Vercel
 
-   ```sql
-   insert into public.members (user_id, name) values
-     ('00000000-0000-0000-0000-000000000001', 'Caio'),
-     ('00000000-0000-0000-0000-000000000002', 'Jons');
-   ```
+Importe o repositório no painel da Vercel com a raiz do projeto e o preset **Other**. O arquivo `vercel.json` serve a pasta `public` sem compilação.
 
-4. Em `public/config.js`, informe a URL HTTPS do projeto e a chave **publishable**. Use somente a chave pública do cliente. Faça um novo deploy.
-5. Abra as configurações do espaço na barra de navegação e entre. Use **Atualizar acervo e placar** para buscar mudanças feitas pelo outro membro enquanto a página estava aberta.
-
-O acervo e o ranking funcionam apenas para membros cadastrados. Cada conta registra seu próprio recorde. O jogo calcula a pontuação no navegador e o servidor conserva o maior valor declarado pela conta. As respostas individuais ficam no dispositivo, separadas por conta no modo compartilhado. Materiais já criados no modo local precisam ser adicionados novamente ao acervo compartilhado.
-
-Os materiais de demonstração ficam em `public/examples.js`. Para dados privados, use a interface com o modo compartilhado configurado.
+Para prévia local, rode `python -m http.server 8000 --directory public` e abra `http://localhost:8000`. Sem o Supabase configurado, a página exibe o aviso de configuração, sem abrir o acervo.
