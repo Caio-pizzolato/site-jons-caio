@@ -31,6 +31,8 @@ let scores = [];
 let solved = {};
 let client, session, profile, synced = false, disposeView;
 let loading = configured;
+let flightIds = null;
+let checkingFlight = false;
 
 const notify = message => { $('#status').textContent = message; };
 const allItems = () => [...items, ...examples];
@@ -287,14 +289,35 @@ async function refresh() {
     queryAll(() => client.from('personal_materials').select('payload').order('created_at',{ascending:false}).order('id')),
     client.from('personal_ranking').select('user_id,name,score').order('score',{ascending:false}).limit(10),
     queryAll(() => client.from('personal_answers').select('exercise_id,answer').order('exercise_id')),
-    queryAll(() => client.from('flight_profiles').select(fields).order('user_id'))
+    queryAll(() => client.from('flight_profiles').select(fields).eq('appears_in_flight',true).order('user_id'))
   ]);
   if (ranking.error) throw ranking.error;
   items = materials.map(row => row.payload);
   scores = ranking.data;
   solved = Object.fromEntries(answers.map(row => [row.exercise_id,row.answer]));
+  flightIds = portraits.map(row => row.user_id).join(',');
   setPortraits(portraits);
   synced = true;
+}
+
+async function refreshFlight() {
+  if (!canWrite() || checkingFlight || document.hidden) return;
+  const userId = session.user.id;
+  checkingFlight = true;
+  try {
+    const visible = () => client.from('flight_profiles').select('user_id').eq('appears_in_flight',true).order('user_id');
+    const rows = await queryAll(visible);
+    const ids = rows.map(row => row.user_id).join(',');
+    if (session?.user.id !== userId || flightIds === ids) return;
+    const profiles = await queryAll(() => client.from('flight_profiles').select(fields).eq('appears_in_flight',true).order('user_id'));
+    if (session?.user.id !== userId) return;
+    flightIds = profiles.map(row => row.user_id).join(',');
+    setPortraits(profiles);
+  } catch {
+    // Keep existing faces visible if the next refresh fails.
+  } finally {
+    checkingFlight = false;
+  }
 }
 
 async function saveScore(_name, score) {
@@ -415,6 +438,8 @@ if (configured) {
     if (data.session?.user.email?.endsWith(accountDomain)) session = data.session;
     if (session) await refresh();
   } catch (error) { notify('Falha ao carregar o espaço compartilhado.'); }
+  setInterval(refreshFlight,15000);
+  document.addEventListener('visibilitychange',refreshFlight);
   loading = false;
   render();
 }

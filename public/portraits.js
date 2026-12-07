@@ -1,7 +1,5 @@
 const group = document.querySelector('.portrait-flight');
-const originals = [...group.querySelectorAll('.portrait')];
-let portraits = originals;
-let signedIn = false;
+let portraits = new Map();
 let enabled = true;
 const played = new Set();
 const defaultSound = '/voce-vem-almocar.mp3';
@@ -26,9 +24,9 @@ function finish(completed, failed = false) {
     status.hidden = false;
     status.textContent = 'Não foi possível tocar o áudio. Clique na foto para tentar novamente.';
   }
-  if (completed) played.add(selected.dataset.id || selected.querySelector('img').getAttribute('src'));
+  if (completed) played.add(selected.dataset.id);
   selected.hidden = completed;
-  portraits.forEach(button => { button.disabled = false; });
+  portraits.forEach(({button}) => { button.disabled = false; });
 }
 
 group.addEventListener('click', async event => {
@@ -38,7 +36,7 @@ group.addEventListener('click', async event => {
     const hadFocus = document.activeElement === button;
     active = button;
     status.hidden = true;
-    portraits.forEach(portrait => { portrait.disabled = true; });
+    portraits.forEach(({button}) => { button.disabled = true; });
     photo.src = button.querySelector('img').src;
     stage.classList.toggle('is-second', button.classList.contains('portrait-second'));
     stage.hidden = false;
@@ -68,7 +66,7 @@ audio.addEventListener('error', () => finish(false, true));
 
 function setEnabled(value) {
   enabled = value;
-  group.hidden = !signedIn || !enabled;
+  group.hidden = portraits.size === 0 || !enabled;
   toggle.setAttribute('aria-pressed', String(enabled));
   if (!enabled) {
     finish(false);
@@ -89,28 +87,45 @@ toggle.addEventListener('click', () => {
 });
 
 export function setPortraits(profiles) {
-  finish(false);
-  signedIn = Boolean(profiles);
-  const generated = (profiles || []).map((profile,index) => {
+  const next = new Map();
+  for (const [index,profile] of (profiles || []).entries()) {
+    const previous = portraits.get(profile.user_id);
+    if (previous?.avatar === profile.avatar) {
+      previous.button.dataset.sound = profile.sound || '';
+      next.set(profile.user_id,previous);
+      continue;
+    }
+    if (!profile.avatar || played.has(profile.user_id)) continue;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'portrait profile-portrait' + (index % 2 ? ' portrait-second' : '');
     button.dataset.id = profile.user_id;
+    button.dataset.sound = profile.sound || '';
     button.style.setProperty('--flight-delay', '-' + ((index + 1) * 8.4 % 22) + 's');
     button.style.setProperty('--still-left', (15 + index * 13 % 65) + '%');
     button.style.setProperty('--still-top', (17 + index * 19 % 54) + '%');
     button.setAttribute('aria-label', 'Tocar áudio de ' + profile.username);
-    if (profile.sound) button.dataset.sound = profile.sound;
     const image = document.createElement('img');
     image.alt = '';
+    button.hidden = true;
+    image.addEventListener('load', () => {
+      if (image.naturalWidth > 0 && !played.has(profile.user_id)) button.hidden = false;
+    }, {once:true});
     image.src = profile.avatar;
     button.append(image);
-    return button;
-  });
-  portraits = signedIn ? [...originals, ...generated] : originals;
-  for (const button of portraits) {
-    button.hidden = played.has(button.dataset.id || button.querySelector('img').getAttribute('src'));
+    next.set(profile.user_id,{button, avatar:profile.avatar});
   }
-  group.replaceChildren(...portraits);
+
+  for (const [id,{button}] of portraits) {
+    if (next.get(id)?.button !== button) {
+      if (active === button) finish(false);
+      button.remove();
+    }
+  }
+  portraits = next;
+  for (const {button} of portraits.values()) {
+    button.disabled = Boolean(active);
+    if (!button.isConnected) group.append(button);
+  }
   setEnabled(enabled);
 }
