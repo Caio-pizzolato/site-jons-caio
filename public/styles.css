@@ -111,6 +111,7 @@ main{position:relative;isolation:isolate}
 .hero{background:radial-gradient(ellipse at 95% 65%,#3e2d6790,transparent 70%),linear-gradient(115deg,#211a36aa,#30234dbb)}
 .portrait-flight{position:fixed;z-index:-1;inset:0 0 0 244px;overflow:hidden;pointer-events:none}
 .portrait-flight img{--size:clamp(70px,8vw,108px);position:absolute;top:18%;left:calc(87% - var(--size));width:var(--size);height:var(--size);object-fit:cover;border:2px solid #d4c2ff;border-radius:50%;opacity:.47;box-shadow:0 0 28px 6px #b394ff9e;transform:rotate(11deg)}
+.portrait-flight .portrait-second{top:53%;left:12%;border-color:#a2f0db;box-shadow:0 0 28px 6px #85ebcf80;transform:rotate(-10deg)}
 @keyframes portrait-flight{
   0%,100%{left:calc(100% + 3rem);top:14%;transform:rotate(-14deg)}
   16%{left:calc(76% - var(--size));top:23%;transform:rotate(12deg)}
@@ -121,6 +122,7 @@ main{position:relative;isolation:isolate}
 }
 @media(prefers-reduced-motion:no-preference){
   .portrait-flight img{animation:portrait-flight 22s ease-in-out -4s infinite}
+  .portrait-flight .portrait-second{animation-delay:-15s}
 }
 @media(max-width:740px){
   .portrait-flight{left:0}
