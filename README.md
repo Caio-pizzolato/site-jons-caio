@@ -4,7 +4,7 @@ Central de estudos com contas individuais. Materiais e respostas pertencem à co
 
 ## Ativar o Supabase
 
-1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql`, `study-public-books.sql` e `code-workspace.sql` no SQL Editor, uma vez cada.
+1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql`, `study-public-books.sql`, `code-workspace.sql` e `study-book-drafts.sql` no SQL Editor, uma vez cada.
 2. Em Authentication, habilite novos cadastros e o provedor Email, desabilite **Confirm email** e deixe o login anônimo desabilitado. Defina a senha mínima de oito caracteres no provedor.
 3. Em `public/config.js`, preencha a URL HTTPS do projeto e a chave pública **publishable**. A chave secreta ou de serviço fica fora do código.
 4. Publique a atualização. Ao criar uma conta, escolha o nome de usuário e a senha. Depois, envie a foto e selecione o áudio padrão ou envie um MP3.
@@ -35,7 +35,7 @@ Selecione o arquivo com `main` para executar Java ou C/C++. Java compila os arqu
 
 Os compiladores nativos são baixados no primeiro uso. A hospedagem deve permitir CORS e requisições por intervalo nos arquivos estáticos em `/editor-assets/native/`. Fontes e licenças dos compiladores acompanham os arquivos estáticos em `java/SOURCE.txt` e `cpp/SOURCE.txt`.
 
-**Novo livro** abre a criação de capítulos. Em cada capítulo você pode combinar resumos, exercícios, anotações, código, slides, anexos, checklists e links. Os anexos têm limite individual de 1 MB e contam no limite total do livro.
+**Novo livro** abre o editor em tela cheia. Salve com ou sem capítulos, use **Detalhes do livro** para definir a capa e confira a leitura em **Prévia**. Cada capítulo aceita textos formatados, exercícios, imagens, código, slides, anexos, checklists e links. Os anexos têm limite individual de 1 MB e contam no limite total do livro. A migração `study-book-drafts.sql` também permite publicar livros vazios no perfil e no chat.
 
 ### GitHub por conta
 

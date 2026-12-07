@@ -1,6 +1,13 @@
 import { dom, labelButton } from './tool-ui.js';
+import { validBookImage, resizeBookImage } from './book-media.js';
+import { formatBookText } from './editor-assets/book-markdown.js';
 
 const types = {
+  text: 'Texto',
+  heading: 'Título de seção',
+  quote: 'Citação',
+  image: 'Imagem',
+  separator: 'Divisor',
   note: 'Anotação',
   summary: 'Resumo',
   attachment: 'Arquivo',
@@ -12,6 +19,11 @@ const types = {
   checklist: 'Checklist'
 };
 const fields = {
+  text: [['body','Texto']],
+  heading: [['body','Título da seção']],
+  quote: [['body','Texto da citação']],
+  image: [['body','Legenda da imagem (opcional)']],
+  separator: [],
   note: [['body','Anotação']],
   summary: [['body','Resumo']],
   attachment: [['body','Descrição do arquivo (opcional)']],
@@ -46,103 +58,270 @@ function field(label, value, {multiline = false, max = 120, required = false} = 
   return {wrapper,input};
 }
 
-function move(group, direction) {
-  const neighbor = direction < 0 ? group.previousElementSibling : group.nextElementSibling;
-  if (!neighbor) return;
-  group.parentElement.insertBefore(direction < 0 ? group : neighbor,direction < 0 ? neighbor : group);
-  group.querySelector(direction < 0 ? '[data-move-up]' : '[data-move-down]').focus();
+const richTypes = new Set(['text','note','summary','quote','slide','exercise']);
+const shortcuts = [['text','Aa'],['exercise','?'],['code','<>'],['image','▧'],['note','✎']];
+const remainingTypes = Object.keys(types).filter(type => !shortcuts.some(([key]) => key === type));
+
+export function bookText(value, formatted = false) {
+  const section = dom('div',formatted ? 'book-rich-text' : 'reading');
+  if (formatted) section.innerHTML = formatBookText(value);
+  else section.textContent = value || '';
+  return section;
 }
 
-function orderActions(group, label, remove) {
-  const bar = dom('div','actions');
-  const up = labelButton('Subir '+label,() => move(group,-1));
-  const down = labelButton('Descer '+label,() => move(group,1));
-  up.dataset.moveUp = '';
-  down.dataset.moveDown = '';
-  bar.append(up,down,labelButton('Remover '+label,remove));
+function move(group, direction) {
+  const neighbor = direction < 0 ? group.previousElementSibling : group.nextElementSibling;
+  if (!neighbor) return false;
+  group.parentElement.insertBefore(direction < 0 ? group : neighbor,direction < 0 ? neighbor : group);
+  return true;
+}
+
+function control(label, symbol, action) {
+  const button = labelButton(symbol,action,'book-icon-button');
+  button.setAttribute('aria-label',label);
+  button.title = label;
+  return button;
+}
+
+function textTools(target,activate) {
+  const bar = dom('div','book-text-tools');
+  bar.setAttribute('aria-label','Formatação de texto');
+  for (const [label,symbol,before,after,defaultText] of [
+    ['Negrito','B','**','**','texto'],
+    ['Itálico','I','*','*','texto'],
+    ['Lista','≡','- ','','item'],
+    ['Código em linha','`','`','`','código'],
+    ['Citação','❞','> ','','citação']
+  ]) {
+    bar.append(control(label,symbol,() => {
+      const start = target.selectionStart;
+      const end = target.selectionEnd;
+      const selected = target.value.slice(start,end) || defaultText;
+      target.setRangeText(before+selected+after,start,end,'end');
+      target.focus();
+      target.setSelectionRange(start+before.length,start+before.length+selected.length);
+      activate();
+      target.dispatchEvent(new Event('input',{bubbles:true}));
+    }));
+  }
   return bar;
 }
 
-export function editBookChapters(root, chapters, notify) {
+function grow(input) {
+  if (input.tagName !== 'TEXTAREA') return;
+  if (!input.getClientRects().length) return;
+  input.style.height = 'auto';
+  input.style.height = Math.min(560,Math.max(input.scrollHeight,80))+'px';
+}
+
+export function editBookChapters(root, chapters, {outline,edited,selected}) {
   const list = dom('div','book-chapters-editor');
-  root.append(list,labelButton('Adicionar capítulo',() => addChapter({})));
-  function addChapter(chapter) {
-    const group = dom('fieldset','book-chapter-editor');
-    const title = field('Título do capítulo',chapter.title,{required:true});
-    const body = field('Introdução do capítulo (opcional)',chapter.body,{multiline:true,max:24000});
-    const blocks = dom('div','book-blocks-editor');
-    group.append(dom('legend','','Capítulo'), title.wrapper, body.wrapper, blocks);
-    const selector = dom('select');
-    selector.setAttribute('aria-label','Tipo de conteúdo');
-    for (const [type,label] of Object.entries(types)) {
-      const option = dom('option','',label);
-      option.value = type;
-      selector.append(option);
+  const empty = dom('div','book-empty-page');
+  empty.append(dom('span','book-empty-icon','▤'),dom('h1','','Comece pelo primeiro capítulo'),
+    dom('p','','Escreva no seu ritmo. Você também pode guardar este livro vazio.'));
+  const first = labelButton('Criar capítulo',() => createChapter(), 'button book-accent');
+  empty.append(first);
+  root.append(list,empty);
+  const navigation = dom('div','book-outline-heading');
+  navigation.append(dom('h2','','Capítulos'),control('Adicionar capítulo','+',() => createChapter()));
+  const links = dom('div','book-outline-list');
+  outline.append(navigation,links);
+  let active;
+  function drawOutline() {
+    links.replaceChildren();
+    [...list.children].forEach((chapter,index) => {
+      const label = chapter.chapterTitle.value.trim() || 'Capítulo '+(index+1);
+      const button = labelButton(label,() => select(chapter),'book-outline-link');
+      if (chapter === active) button.setAttribute('aria-current','true');
+      links.append(button);
+    });
+    if (!list.children.length) links.append(dom('p','book-outline-empty','Nenhum capítulo'));
+  }
+  function select(chapter, focus = false, go = true) {
+    active = chapter;
+    empty.hidden = Boolean(chapter);
+    for (const item of list.children) item.hidden = item !== chapter;
+    drawOutline();
+    if (go) selected();
+    if (chapter) {
+      for (const input of chapter.querySelectorAll('textarea')) grow(input);
+      if (focus) { chapter.chapterTitle.focus(); chapter.chapterTitle.select(); }
     }
-    const toolbar = dom('div','actions');
-    toolbar.append(selector,labelButton('Adicionar conteúdo',() => addBlock({type:selector.value},true)));
-    group.append(toolbar,orderActions(group,'capítulo',() => {
-      if (list.children.length > 1) group.remove();
-      else notify('O livro precisa ter pelo menos um capítulo.');
+  }
+  function createChapter() {
+    const group = addChapter({title:'Capítulo '+(list.children.length+1),format:'markdown'});
+    edited();
+    select(group,true);
+  }
+  function addChapter(chapter) {
+    const group = dom('section','book-chapter-editor');
+    const title = field('Título do capítulo',chapter.title);
+    title.input.placeholder = 'Título do capítulo';
+    group.chapterTitle = title.input;
+    const body = field('Texto de abertura',chapter.body,{multiline:true,max:24000});
+    body.input.placeholder = 'Comece a escrever…';
+    body.input.rows = 3;
+    let format = chapter.format;
+    const blocks = dom('div','book-blocks-editor');
+    const heading = dom('header','book-chapter-heading');
+    const headingActions = dom('div','book-unit-actions');
+    for (const [label,icon,direction] of [['Subir capítulo','↑',-1],['Descer capítulo','↓',1]]) {
+      headingActions.append(control(label,icon,() => {
+        if (move(group,direction)) { edited(); drawOutline(); }
+      }));
+    }
+    headingActions.append(control('Excluir capítulo','×',() => {
+      if ((body.input.value || blocks.children.length) && !confirm('Excluir este capítulo e o conteúdo dele?')) return;
+      const next = group.nextElementSibling || group.previousElementSibling;
+      group.remove();
+      edited();
+      select(next);
     }));
+    heading.append(title.wrapper,headingActions);
+    const textArea = dom('div','book-chapter-intro');
+    textArea.append(textTools(body.input,() => { format = 'markdown'; }),body.wrapper);
+    const toolbar = dom('div','book-content-tools');
+    toolbar.setAttribute('aria-label','Adicionar conteúdo ao capítulo');
+    for (const [type,symbol] of shortcuts) {
+      const button = labelButton(types[type],() => addBlock({type,format:'markdown'},true),'book-insert-button');
+      const icon = dom('span','book-insert-icon',symbol);
+      icon.setAttribute('aria-hidden','true');
+      button.prepend(icon);
+      toolbar.append(button);
+    }
+    const more = dom('details','book-insert-more');
+    more.append(dom('summary','','Mais blocos'));
+    const menu = dom('div','book-insert-menu');
+    for (const type of remainingTypes) menu.append(labelButton(types[type],() => {
+      more.open = false;
+      addBlock({type,format:'markdown'},true);
+    },'book-outline-link'));
+    more.append(menu);
+    toolbar.append(more);
+    group.append(heading,toolbar,textArea,blocks);
+    const addText = labelButton('+ Texto',() => addBlock({type:'text',format:'markdown'},true),'book-add-text');
+    group.append(addText);
+    title.input.oninput = drawOutline;
+    group.addEventListener('input',event => grow(event.target));
     list.append(group);
 
-    function addBlock(block, focus = false) {
+    function addBlock(block, focus = false, after) {
       if (!Object.hasOwn(types,block.type)) return;
-      const container = dom('fieldset','book-block-editor');
+      const container = dom('section','book-block-editor');
       const id = block.id || crypto.randomUUID();
-      const name = field('Título (opcional)',block.title);
-      container.append(dom('legend','',types[block.type]),name.wrapper);
+      let blockFormat = block.format;
+      const header = dom('header','book-block-heading');
+      header.append(dom('span','book-block-kind',types[block.type]));
+      const actions = dom('div','book-unit-actions');
+      for (const [label,icon,direction] of [['Subir bloco','↑',-1],['Descer bloco','↓',1]]) {
+        actions.append(control(label,icon,() => { if (move(container,direction)) edited(); }));
+      }
+      actions.append(control('Duplicar bloco','⧉',async () => {
+        try {
+          const {id:unused,...copy} = await container.readBlock();
+          if (container.isConnected) addBlock(copy,true,container);
+        } catch (error) { problem.textContent = error.message; }
+      }),control('Excluir bloco','×',() => { container.remove(); edited(); }));
+      header.append(actions);
+      container.append(header);
+      const simple = ['text','heading','quote','separator'].includes(block.type);
+      const name = field('Título opcional',block.title);
+      if (!simple) container.append(name.wrapper);
+      let upload;
+      let uploadedImage;
       const inputs = fields[block.type].map(([key,label]) => {
         const {wrapper,input} = field(label,block[key],{
-          multiline:key === 'body' || key === 'answer',
+          multiline:(key === 'body' && block.type !== 'heading') || key === 'answer',
           max:key === 'url' ? 2000 : key === 'language' ? 40 : block.type === 'code' ? maxCode : 24000
         });
         if (block.type === 'code' && key === 'body') input.className = 'book-code-input';
+        if (key === 'body' && richTypes.has(block.type)) container.append(textTools(input,() => { blockFormat = 'markdown'; }));
         container.append(wrapper);
         return [key,input];
       });
-      let upload;
-      if (block.type === 'attachment') {
-        const label = dom('label','',block.filename ? 'Substituir '+block.filename : 'Escolher arquivo');
+      const problem = dom('p','book-block-error');
+      if (block.type === 'attachment' || block.type === 'image') {
+        const image = block.type === 'image';
+        const preview = image ? dom('img','book-inline-image') : null;
+        if (preview) {
+          preview.alt = '';
+          preview.hidden = !validBookImage(block.image);
+          if (!preview.hidden) preview.src = block.image;
+          container.append(preview);
+        }
+        const label = dom('label','',image ? 'Enviar imagem' : block.filename ? 'Substituir '+block.filename : 'Escolher arquivo');
         upload = dom('input');
         upload.type = 'file';
-        upload.required = !block.filename;
+        if (image) {
+          upload.accept = 'image/jpeg,image/png,image/webp';
+          upload.onchange = () => {
+            const file = upload.files?.[0];
+            if (!file) return;
+            const job = resizeBookImage(file).then(value => ({value}),error => ({error}));
+            uploadedImage = job;
+            void job.then(result => {
+              if (uploadedImage !== job || !container.isConnected) return;
+              if (result.error) problem.textContent = result.error.message;
+              else {
+                preview.src = result.value;
+                preview.hidden = false;
+                problem.textContent = '';
+              }
+            });
+          };
+        }
         label.append(upload);
         container.append(label);
       }
-      container.append(orderActions(container,'bloco',() => container.remove()));
+      if (block.type === 'separator') container.append(dom('hr'));
+      container.append(problem);
       container.readBlock = async () => {
-        const values = Object.fromEntries(inputs.map(([key,input]) => [key,key === 'body' && block.type === 'code' ? input.value : input.value.trim()]));
-        if (block.source) values.source = block.source;
-        if (upload) {
-          const file = upload.files?.[0];
-          if (!file && typeof block.data !== 'string') throw Error('Escolha um arquivo para anexar.');
-          if (file?.size > 1048576) throw Error('Cada anexo pode ter até 1 MB.');
-          values.filename = file?.name || block.filename;
-          values.data = file ? await encodeFile(file) : block.data;
-        } else if (Object.hasOwn(values,'url')) {
-          const url = bookLink(values.url,block.type === 'github');
-          if (!url) throw Error(block.type === 'github' ? 'Informe uma URL HTTPS de um repositório do GitHub.' : 'Informe uma URL HTTPS para o material.');
-          values.url = url;
-        } else if (!values.body.trim() || (block.type === 'exercise' && !values.answer)) {
-          throw Error('Preencha o conteúdo de '+types[block.type].toLowerCase()+'. Exercícios também precisam de uma resposta.');
+        try {
+          const values = Object.fromEntries(inputs.map(([key,input]) => [key,key === 'body' && block.type === 'code' ? input.value : input.value.trim()]));
+          if (block.source) values.source = block.source;
+          if (upload) {
+            const file = upload.files?.[0];
+            if (block.type === 'image') {
+              const result = await uploadedImage;
+              if (result?.error) throw result.error;
+              values.image = result?.value || block.image || '';
+            } else {
+              if (file?.size > 1048576) throw Error('Cada anexo pode ter até 1 MB.');
+              if (file || typeof block.data === 'string') {
+                values.filename = file?.name || block.filename;
+                values.data = file ? await encodeFile(file) : block.data;
+              }
+            }
+          }
+          problem.textContent = '';
+          return {id,type:block.type,title:name.input.value.trim(),body:'',...values,
+            ...(blockFormat ? {format:blockFormat} : {})};
+        } catch (error) {
+          problem.textContent = error.message;
+          throw Error('No capítulo “'+(title.input.value || 'Sem título')+'”. '+error.message);
         }
-        return {id,type:block.type,title:name.input.value.trim(),...values};
       };
-      blocks.append(container);
-      if (focus) name.input.focus();
+      if (after) after.after(container);
+      else blocks.append(container);
+      if (focus) {
+        edited();
+        container.scrollIntoView({block:'nearest'});
+        (simple ? inputs[0]?.[1] : name.input)?.focus();
+      }
+      for (const [,input] of inputs) grow(input);
     }
-
     for (const block of chapter.blocks || []) addBlock(block);
-    group.readChapter = async () => {
-      const result = {title:title.input.value.trim(),body:body.input.value.trim(),blocks:await Promise.all([...blocks.children].map(element => element.readBlock()))};
-      if (!result.title || (!result.body && !result.blocks.length)) throw Error('Cada capítulo precisa de título e de texto ou pelo menos um bloco.');
-      return result;
-    };
+    group.readChapter = async index => ({
+      title:title.input.value.trim() || 'Capítulo '+(index+1),
+      body:body.input.value.trim(),
+      blocks:await Promise.all([...blocks.children].map(element => element.readBlock())),
+      ...(format ? {format} : {})
+    });
+    return group;
   }
-  for (const chapter of chapters?.length ? chapters : [{}]) addChapter(chapter);
-  return () => Promise.all([...list.children].map(element => element.readChapter()));
+  for (const chapter of chapters || []) addChapter(chapter);
+  select(list.firstElementChild,false,false);
+  return () => Promise.all([...list.children].map((element,index) => element.readChapter(index)));
 }
 
 async function encodeFile(file) {
@@ -178,7 +357,7 @@ function slideDeck(slides) {
   let index = 0;
   function show() {
     const slide = slides[index];
-    panel.replaceChildren(dom('h4','',slide.title || 'Slide '+(index+1)),dom('p','reading',slide.body));
+    panel.replaceChildren(dom('h4','',slide.title || 'Slide '+(index+1)),bookText(slide.body,slide.format === 'markdown'));
     if (slide.answer) panel.append(disclosure('Notas do apresentador',slide.answer));
     count.textContent = (index+1)+' de '+slides.length;
     previous.disabled = index === 0;
@@ -210,6 +389,26 @@ function saveProgress(key, value) {
 
 function renderBlock(block, key) {
   const section = dom('section','book-block');
+  if (block.type === 'separator') return dom('hr','book-reader-divider');
+  if (block.type === 'heading') return dom('h3','book-reader-heading',block.body);
+  if (block.type === 'text') return bookText(block.body,block.format === 'markdown');
+  if (block.type === 'quote') {
+    const quote = dom('blockquote','book-reader-quote');
+    quote.append(bookText(block.body,block.format === 'markdown'));
+    return quote;
+  }
+  if (block.type === 'image') {
+    const figure = dom('figure','book-reader-figure');
+    if (validBookImage(block.image)) {
+      const img = dom('img','book-inline-image');
+      img.alt = block.body || '';
+      img.src = block.image;
+      img.loading = 'lazy';
+      figure.append(img);
+    }
+    if (block.body) figure.append(dom('figcaption','',block.body));
+    return figure;
+  }
   section.append(dom('h4','',block.title || types[block.type]));
   if (block.type === 'code') {
     if (block.language || block.source) section.append(dom('p','meta',[block.language,block.source].filter(Boolean).join(' · ')));
@@ -227,6 +426,7 @@ function renderBlock(block, key) {
     }));
   } else if (block.type === 'attachment') {
     if (block.body) section.append(dom('p','reading',block.body));
+    if (typeof block.data !== 'string') return section;
     const download = labelButton('Baixar '+(block.filename || 'arquivo'),() => {
       try { downloadAttachment(block); }
       catch { download.textContent = 'Arquivo indisponível'; }
@@ -263,7 +463,7 @@ function renderBlock(block, key) {
     });
     section.append(list);
   } else {
-    section.append(dom('p','reading',block.body));
+    section.append(bookText(block.body,block.format === 'markdown'));
     if (block.type === 'exercise') {
       const response = field('Sua resposta', readProgress(key).response, {multiline:true,max:24000});
       response.input.oninput = () => saveProgress(key,{response:response.input.value});
@@ -277,7 +477,7 @@ export function renderBookChapters(root, chapters, progressKey) {
   for (const chapter of chapters) {
     const details = dom('details','book-chapter');
     details.append(dom('summary','',chapter.title));
-    if (chapter.body) details.append(dom('p','reading',chapter.body));
+    if (chapter.body) details.append(bookText(chapter.body,chapter.format === 'markdown'));
     let slides = [];
     for (const block of Array.isArray(chapter.blocks) ? chapter.blocks : []) {
       if (!block || !Object.hasOwn(types,block.type) || typeof block.body !== 'string') continue;

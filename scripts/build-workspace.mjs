@@ -55,3 +55,12 @@ await build({
   platform:'browser',
   format:'iife'
 });
+
+await build({
+  entryPoints:['src/book-markdown.js'],
+  outfile:'public/editor-assets/book-markdown.js',
+  bundle:true,
+  minify:true,
+  platform:'browser',
+  format:'esm'
+});

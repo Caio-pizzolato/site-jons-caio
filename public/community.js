@@ -1,3 +1,4 @@
+import { bookCover, validBookImage } from './book-media.js';
 import { renderBookChapters } from './book-content.js';
 
 const reactions = {
@@ -55,6 +56,12 @@ function bookPreview(book) {
   info.className = 'meta';
   info.textContent = book.subject + ' · ' + book.chapters.length + (book.chapters.length === 1 ? ' capítulo' : ' capítulos');
   details.append(summary,info);
+  if (validBookImage(book.cover)) {
+    const art = document.createElement('div');
+    art.className = 'book-reader-cover';
+    art.append(bookCover(book));
+    details.append(art);
+  }
   if (book.introduction) {
     const intro = document.createElement('p');
     intro.className = 'reading';

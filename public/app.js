@@ -1,4 +1,6 @@
-import { editBookChapters, renderBookChapters } from './book-content.js';
+import { renderBookChapters } from './book-content.js';
+import { openBookEditor } from './book-editor.js';
+import { bookCover } from './book-media.js';
 import { shared } from './config.js';
 import { examples } from './examples.js';
 import { setPortraits, setPortraitPage } from './portraits.js';
@@ -39,6 +41,7 @@ let client, session, profile, synced = false, disposeView;
 let loading = configured;
 let flightIds = null;
 let checkingFlight = false;
+let activeBookEditor;
 
 const notify = message => { $('#status').textContent = message; };
 const allItems = () => [...items, ...examples];
@@ -53,14 +56,19 @@ function open(title, body) {
 
 function card(item) {
   const [label, symbol, tone] = kinds[item.type];
-  const description = item.type === 'livro' ? item.chapters.length + ' capítulos' : item.type === 'arquivo' ? item.filename : item.body;
-  return '<article class="card"><div class="card-top"><span class="tile ' + tone + '">' + icon(symbol) + '</span><span class="badge">' + (item.favorite ? '★ · ' : '') + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button></article>';
+  const description = item.type === 'livro' ? (item.chapters.length ? item.chapters.length + (item.chapters.length === 1 ? ' capítulo' : ' capítulos') : 'Sem capítulos') : item.type === 'arquivo' ? item.filename : item.body;
+  const book = item.type === 'livro';
+  const art = book ? '<div class="book-card-art">'+bookCover(item).outerHTML+'</div>' : '<span class="tile ' + tone + '">' + icon(symbol) + '</span>';
+  return '<article class="card' + (book ? ' book-card' : '') + '"><div class="card-top">' + art + '<span class="badge">' + (item.favorite ? '★ · ' : '') + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button>' + (book && items.includes(item) ? '<button class="button book-card-edit" data-edit-book="'+safe(item.id)+'">Editar</button>' : '') + '</article>';
 }
 
 function showCards(target, entries) {
   target.innerHTML = entries.length ? entries.map(card).join('') : '<p class="empty">Nenhum material encontrado.</p>';
   target.querySelectorAll('[data-open]').forEach(button => {
     button.onclick = () => showItem(entries.find(item => item.id === button.dataset.open));
+  });
+  target.querySelectorAll('[data-edit-book]').forEach(button => {
+    button.onclick = () => editor(entries.find(item => item.id === button.dataset.editBook));
   });
 }
 
@@ -147,7 +155,7 @@ function showItem(item) {
   if (item.type === 'exercicio') {
     body += '<p class="reading">' + safe(item.body) + '</p><form id="answer"><fieldset><legend>Escolha uma alternativa</legend>' + item.options.map((option, index) => '<label class="option"><input required type="radio" name="option" value="' + index + '"' + (solved[item.id] === index ? ' checked' : '') + '>' + safe(option) + '</label>').join('') + '</fieldset><button class="button primary">Conferir resposta</button><p class="feedback" id="feedback" role="status" hidden></p></form>';
   } else if (item.type === 'livro') {
-    body += '<p class="reading">' + safe(item.body) + '</p><div id="book-chapters"></div>';
+    body += '<div class="book-reader-cover">'+bookCover(item).outerHTML+'</div><p class="reading">' + safe(item.body) + '</p><div id="book-chapters"></div>';
   } else {
     body += '<p class="reading">' + safe(item.body) + '</p>';
     if (item.type === 'arquivo') body += '<button class="button primary" id="download">Baixar ' + safe(item.filename) + '</button>';
@@ -155,7 +163,11 @@ function showItem(item) {
   if (item.tags?.length) body += '<p class="meta">' + safe(item.tags.join(' · ')) + '</p>';
   if (editable) body += '<div class="actions">' + (item.type === 'livro' ? '<button class="button primary" id="share-book">Compartilhar no chat</button><button class="button" id="book-visibility">' + (item.publicBook ? 'Tornar privado' : 'Publicar no perfil') + '</button>' : '') + '<button class="button" id="edit">Editar</button><button class="button" id="remove">Excluir</button></div>';
   open(item.title, body);
-  if (item.type === 'livro') renderBookChapters($('#book-chapters'),item.chapters,session?.user.id+':'+item.id);
+  if (item.type === 'livro') {
+    const chapters = $('#book-chapters');
+    renderBookChapters(chapters,item.chapters,session?.user.id+':'+item.id);
+    if (!item.chapters.length) chapters.textContent = 'Este livro ainda não tem capítulos.';
+  }
   if (item.type === 'exercicio') $('#answer').onsubmit = async event => {
     event.preventDefault();
     const answer = Number(new FormData(event.target).get('option'));
@@ -200,10 +212,10 @@ function showItem(item) {
 
 function showMyBooks() {
   const books = items.filter(item => item.type === 'livro');
-  open('Meus livros','<div id="owned-books" class="profile-results"></div><button class="button" id="new-study-book">Criar livro</button>');
+  open('Meus livros','<div id="owned-books" class="book-shelf-list"></div><button class="button" id="new-study-book">Criar livro</button>');
   const list = $('#owned-books');
   if (!books.length) list.textContent = 'Você ainda não criou ou adicionou livros.';
-  for (const book of books) addProfileButton(list, book.title+' · '+(book.publicBook ? 'Público' : 'Privado'), () => showItem(book));
+  for (const book of books) addShelfBook(list,book,book.publicBook ? 'Público' : 'Privado',() => showItem(book));
   $('#new-study-book').onclick = () => editor({type:'livro'});
 }
 
@@ -234,8 +246,25 @@ function addLiveCodeToBook({name,content,project}) {
       const chapter = chapters[index];
       chapters[index] = {...chapter,blocks:[...(chapter.blocks || []),block]};
     } else chapters.push({title:'Código de '+name.split('/').at(-1).slice(0,100),body:'',blocks:[block]});
-    editor({...book,type:'livro',chapters});
+    editor({...book,type:'livro',chapters,unsaved:true});
   };
+}
+
+function addShelfBook(container, book, detail, action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'book-shelf-item';
+  button.append(bookCover(book));
+  const title = document.createElement('strong');
+  title.textContent = book.title;
+  button.append(title);
+  if (detail) {
+    const small = document.createElement('small');
+    small.textContent = detail;
+    button.append(small);
+  }
+  button.onclick = action;
+  container.append(button);
 }
 
 function addProfileButton(container, title, action) {
@@ -296,13 +325,13 @@ function showPeople() {
 
 async function showPublicProfile(userId) {
   if (!canWrite()) return;
-  open('Perfil','<p id="public-profile-status" class="meta" role="status">Carregando perfil…</p><div id="public-profile-books" class="profile-results"></div>');
+  open('Perfil','<p id="public-profile-status" class="meta" role="status">Carregando perfil…</p><div id="public-profile-books" class="book-shelf-list"></div>');
   const list = $('#public-profile-books');
   const status = $('#public-profile-status');
   try {
     const [person,books] = await Promise.all([
       client.from('flight_profiles').select('user_id,username,avatar').eq('user_id',userId).single(),
-      queryAll(() => client.from('personal_materials').select('id,title:payload->>title,subject:payload->>subject')
+      queryAll(() => client.from('personal_materials').select('id,title:payload->>title,subject:payload->>subject,cover:payload->>cover')
         .eq('user_id',userId).eq('public_book',true).order('created_at',{ascending:false}).order('id'))
     ]);
     if (!list.isConnected || !dialog.open) return;
@@ -315,7 +344,7 @@ async function showPublicProfile(userId) {
     heading.append(picture,'@'+person.data.username);
     list.before(heading);
     status.textContent = books.length ? 'Livros públicos' : 'Nenhum livro público neste perfil.';
-    for (const book of books) addProfileButton(list,book.title+' · '+book.subject,() => openPublicBook(userId,book.id));
+    for (const book of books) addShelfBook(list,book,book.subject,() => openPublicBook(userId,book.id));
   } catch (error) {
     if (list.isConnected) status.textContent = error.message;
   }
@@ -333,19 +362,21 @@ async function openPublicBook(owner, id) {
   }
   const book = data.payload;
   const copy = owner !== session.user.id && !items.some(item => item.copiedFrom === id);
-  open(book.title,'<p class="meta">'+safe(book.subject)+'</p><p class="reading">'+safe(book.body)+'</p>'+
+  open(book.title,'<p class="meta">'+safe(book.subject)+'</p><div class="book-reader-cover">'+bookCover(book).outerHTML+'</div><p class="reading">'+safe(book.body)+'</p>'+
     '<div id="public-book-chapters"></div>'+
     (copy ? '<form id="copy-public-book"><button class="button primary">Adicionar à minha biblioteca</button><p class="meta" role="status"></p></form>' : '')+
     '<button type="button" class="button" id="back-to-profile">Voltar ao perfil</button>');
-  renderBookChapters($('#public-book-chapters'),book.chapters,session.user.id+':'+id);
+  const chapters = $('#public-book-chapters');
+  renderBookChapters(chapters,book.chapters,session.user.id+':'+id);
+  if (!book.chapters.length) chapters.textContent = 'Este livro ainda não tem capítulos.';
   $('#back-to-profile').onclick = () => showPublicProfile(owner);
   const copyForm = $('#copy-public-book');
   if (copyForm) copyForm.onsubmit = event => runForm(event,async () => {
     const {data:source,error:readError} = await client.from('personal_materials').select('payload')
       .eq('id',id).eq('user_id',owner).eq('public_book',true).maybeSingle();
     if (readError || !source) throw readError || Error('Este livro não está mais disponível no perfil.');
-    const {title,subject,scope,body,chapters,tags} = source.payload;
-    const record = {id:crypto.randomUUID(),type:'livro',title,subject,scope,body,chapters,tags,copiedFrom:id};
+    const {title,subject,scope,body,chapters,tags,cover} = source.payload;
+    const record = {id:crypto.randomUUID(),type:'livro',title,subject,scope,body,chapters,tags,cover,copiedFrom:id};
     const {error} = await client.from('personal_materials').insert({id:record.id,payload:record});
     if (error?.code === '23505') {
       await refresh();
@@ -367,6 +398,7 @@ function shareBook(item) {
       title:item.title,
       subject:item.subject,
       introduction:item.body,
+      cover:item.cover,
       chapters:item.chapters
     };
     const {error} = await client.from('community_messages').insert({body:message || 'Compartilhou um livro.',book});
@@ -383,11 +415,32 @@ const area = (name, label, value = '', extra = '') => '<label>' + label + '<text
 
 function editor(item = {}) {
   if (!canWrite()) { account(); return; }
-  open(item.id ? (item.type === 'livro' ? 'Editar livro' : 'Editar material') : 'Novo livro', '<form id="editor"><input name="type" type="hidden" value="' + safe(item.type || 'livro') + '">' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + input('tags','Etiquetas separadas por vírgula',(item.tags || []).join(', '),'maxlength="240"') + '<label class="option"><input type="checkbox" name="favorite"' + (item.favorite ? ' checked' : '') + '> Marcar como favorito</label>' + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">' + ((item.type || 'livro') === 'livro' ? 'Salvar livro' : 'Salvar material') + '</button><p class="meta" role="status"></p></form>');
+  if (!item.type || item.type === 'livro') {
+    if (activeBookEditor) return;
+    dialog.close();
+    const accountId = session.user.id;
+    let saved = false;
+    activeBookEditor = openBookEditor(item,{
+      async save(record) {
+        if (session?.user.id !== accountId) throw Error('Entre novamente na sua conta.');
+        const {error} = await client.from('personal_materials').upsert({id:record.id,payload:record}).select('id').single();
+        if (error) throw error;
+        if (session?.user.id !== accountId) throw Error('A conta mudou durante o salvamento.');
+        const existing = items.find(entry => entry.id === record.id);
+        items = [{...record,publicBook:existing?.publicBook ?? item.publicBook},...items.filter(entry => entry.id !== record.id)];
+        saved = true;
+      },
+      closed() {
+        activeBookEditor = undefined;
+        if (saved && currentRoute() !== 'codigo') render();
+      }
+    });
+    return;
+  }
+  open('Editar material', '<form id="editor"><input name="type" type="hidden" value="' + safe(item.type) + '">' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + input('tags','Etiquetas separadas por vírgula',(item.tags || []).join(', '),'maxlength="240"') + '<label class="option"><input type="checkbox" name="favorite"' + (item.favorite ? ' checked' : '') + '> Marcar como favorito</label>' + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">Salvar material</button><p class="meta" role="status"></p></form>');
   const form = $('#editor');
   const fields = $('#fields');
   const type = form.elements.type;
-  let readChapters;
   function drawFields() {
     const kind = type.value;
     fields.innerHTML = area('body', ({exercicio:'Enunciado',livro:'Apresentação',arquivo:'Descrição',resumo:'Resumo'}[kind]),item.body,kind === 'resumo' || kind === 'exercicio' ? 'required' : '');
@@ -395,7 +448,6 @@ function editor(item = {}) {
       fields.innerHTML += Array.from({length:4}, (_, index) => input('option','Alternativa ' + (index + 1),item.options?.[index],'required maxlength="240"')).join('') + '<label>Alternativa correta<select name="answer">' + Array.from({length:4}, (_, index) => '<option value="' + index + '"' + (item.answer === index ? ' selected' : '') + '>' + (index+1) + '</option>').join('') + '</select></label>' + area('explanation','Explicação do gabarito',item.explanation,'required');
     }
     if (kind === 'arquivo') fields.innerHTML += '<label>' + (item.filename ? 'Substituir ' + safe(item.filename) : 'Arquivo') + ' (até 1 MB)<input name="file" type="file" ' + (item.filename ? '' : 'required') + '></label>';
-    if (kind === 'livro') readChapters = editBookChapters(fields,item.chapters,notify);
   }
   drawFields();
   form.onsubmit = event => runForm(event, async () => {
@@ -409,12 +461,6 @@ function editor(item = {}) {
     if (record.type === 'exercicio') {
       Object.assign(record, {options:data.getAll('option').map(value => value.trim()),answer:Number(data.get('answer')),explanation:text('explanation')});
       if (record.options.some(value => !value) || !record.explanation) throw Error('Preencha as alternativas e a explicação.');
-    }
-    if (record.type === 'livro') {
-      record.chapters = await readChapters();
-      if (new TextEncoder().encode(JSON.stringify(record)).length > 1500000) {
-        throw Error('Este livro está muito grande. Divida o conteúdo ou use links para materiais maiores.');
-      }
     }
     if (record.type === 'arquivo') {
       const file = data.get('file');
@@ -617,6 +663,7 @@ if (configured) {
         scores = [];
         solved = {};
         setPortraits(null);
+        activeBookEditor?.close(true);
         dialog.close();
         render();
       }
