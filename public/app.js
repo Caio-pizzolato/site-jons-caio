@@ -1,7 +1,10 @@
 import { shared } from './config.js';
 import { examples } from './examples.js';
-import { setPortraits } from './portraits.js';
+import { setPortraits, setPortraitPage } from './portraits.js';
 import { mountCommunity } from './community.js';
+import { mountStudy } from './study.js';
+import { mountCode } from './code-studio.js';
+import { mountFinodromo } from './finodromo.js';
 import { play } from './game.js';
 
 const paths = {
@@ -13,6 +16,8 @@ const paths = {
   plus:'<path d="M12 5v14M5 12h14"/>',
   file:'<path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8m-8 4h8"/>',
   chat:'<path d="M4 4h16v12H9l-5 4V4z M8 9h8m-8 3h5"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/>',
+  code:'<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-14-4 16"/>',
   game:'<path d="M8 7h8c3 0 4 2 5 6l1 4c0 2-2 3-4 1l-3-3H9l-3 3c-2 2-4 1-4-1l1-4c1-4 2-6 5-6z M6 11h5m-2.5-2.5v5M16 11h.01m3 2h.01"/>'
 };
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
@@ -20,12 +25,12 @@ const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const kinds = {resumo:['Resumo','book',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
-const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena',comunidade:'Comunidade'};
+const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena',estudos:'Estudos',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx'};
 const configured = Boolean(shared.url && shared.key);
 const dialog = $('#dialog');
 const content = $('#dialog-content');
 const view = $('#view');
-const filters = {search:'',scope:'',type:''};
+const filters = {search:'',scope:'',type:'',favorites:'',sort:'',tag:''};
 let items = [];
 let scores = [];
 let solved = {};
@@ -48,7 +53,7 @@ function open(title, body) {
 function card(item) {
   const [label, symbol, tone] = kinds[item.type];
   const description = item.type === 'livro' ? item.chapters.length + ' capítulos' : item.type === 'arquivo' ? item.filename : item.body;
-  return '<article class="card"><div class="card-top"><span class="tile ' + tone + '">' + icon(symbol) + '</span><span class="badge">' + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button></article>';
+  return '<article class="card"><div class="card-top"><span class="tile ' + tone + '">' + icon(symbol) + '</span><span class="badge">' + (item.favorite ? '★ · ' : '') + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button></article>';
 }
 
 function showCards(target, entries) {
@@ -71,11 +76,25 @@ function render() {
   $('#mode').textContent = session ? 'Meu perfil' : 'Entrar';
   $('.sidebar nav').hidden = !canWrite();
   $('#add').hidden = !canWrite();
-  $('#portrait-toggle').hidden = !canWrite();
+  const showFaces = canWrite() && page === 'inicio';
+  $('#portrait-toggle').hidden = !showFaces;
+  setPortraitPage(showFaces);
   if (!canWrite()) {
     view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Estúdio Pessoal</h1><p>' + (loading ? 'Carregando sua conta…' : configured ? 'Entre para acessar seu espaço privado de estudos.' : 'O banco de dados ainda precisa ser conectado para abrir os cadastros.') + '</p>' + (loading || !configured ? '' : '<button class="button primary" id="start-account">' + (session ? 'Continuar para meu perfil' : 'Entrar ou criar conta') + '</button>') + '</div></section>';
     const button = $('#start-account');
-    if (button) button.onclick = account;
+    if (button) button.onclick = () => account();
+    return;
+  }
+  if (page === 'estudos') {
+    disposeView = mountStudy(view,client,session.user.id);
+    return;
+  }
+  if (page === 'codigo') {
+    disposeView = mountCode(view,client,session.user.id);
+    return;
+  }
+  if (page === 'finodromo') {
+    disposeView = mountFinodromo(view);
     return;
   }
   if (page === 'comunidade') {
@@ -92,19 +111,29 @@ function render() {
   if (page === 'inicio') {
     const stats = [[entries.length,'Materiais','library',''],[new Set(entries.map(item => item.subject)).size,'Matérias','book','peach'],[entries.filter(item => item.type === 'exercicio' && solved[item.id] === item.answer).length,'Exercícios acertados','check','mint']];
     view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Seu espaço para<br>aprender mais.</h1><p>Da faculdade aos estudos por conta própria. Encontre seus materiais, faça exercícios e monte seus próprios livros.</p><a class="button primary" href="#biblioteca">Abrir biblioteca</a></div><div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><b>' + icon('book') + '</b><em>✦</em><em>✧</em></div></section><div class="stats">' + stats.map(([count,label,symbol,tone]) => '<div class="stat"><span class="tile ' + tone + '">' + icon(symbol) + '</span><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('') + '</div><section><div class="section-heading"><div><h2>Na biblioteca</h2><p>' + (items.length ? 'Materiais adicionados recentemente.' : 'Materiais de exemplo para começar.') + '</p></div><a class="button" href="#biblioteca">Ver tudo</a></div><div class="grid" id="cards"></div></section>';
+    $('#cards').closest('section').insertAdjacentHTML('beforebegin','<div class="quick-links"><a class="card" href="#estudos"><span class="tile mint">' + icon('calendar') + '</span><strong>Painel de estudos</strong><small>Agenda, cartões e foco</small></a><a class="card" href="#codigo"><span class="tile peach">' + icon('code') + '</span><strong>Estúdio de código</strong><small>Projetos e arquivos compartilhados</small></a></div>');
     showCards($('#cards'), entries.slice(0, 3));
     return;
   }
 
-  view.innerHTML = '<div class="page-heading"><h1>' + routes[page] + '</h1><p>' + (page === 'biblioteca' ? 'Encontre resumos, livros, arquivos e exercícios por matéria.' : 'Pratique com questões comentadas.') + '</p></div><div class="filters"><input type="search" id="search" placeholder="Buscar por título ou matéria" aria-label="Buscar por título ou matéria"><select id="scope" aria-label="Área"><option value="">Todas as áreas</option><option>Faculdade</option><option>Estudo pessoal</option></select>' + (page === 'biblioteca' ? '<select id="type" aria-label="Tipo de material"><option value="">Todos os tipos</option>' + Object.entries(kinds).map(([key,[label]]) => '<option value="' + key + '">' + label + '</option>').join('') + '</select>' : '') + '</div><div class="grid" id="cards"></div>';
-  const update = () => showCards($('#cards'), entries.filter(item =>
-    (page === 'exercicios' ? item.type === 'exercicio' : !filters.type || item.type === filters.type) &&
-    (!filters.scope || item.scope === filters.scope) && norm(item.title + ' ' + item.subject).includes(norm(filters.search.trim()))
-  ));
+  view.innerHTML = '<div class="page-heading"><h1>' + routes[page] + '</h1><p>' + (page === 'biblioteca' ? 'Encontre resumos, livros, arquivos e exercícios por matéria.' : 'Pratique com questões comentadas.') + '</p></div><div class="filters"><input type="search" id="search" placeholder="Buscar por título ou matéria" aria-label="Buscar por título ou matéria"><select id="scope" aria-label="Área"><option value="">Todas as áreas</option><option>Faculdade</option><option>Estudo pessoal</option></select>' + (page === 'biblioteca' ? '<select id="type" aria-label="Tipo de material"><option value="">Todos os tipos</option>' + Object.entries(kinds).map(([key,[label]]) => '<option value="' + key + '">' + label + '</option>').join('') + '</select><select id="tag" aria-label="Etiqueta"><option value="">Todas as etiquetas</option>' + [...new Set(entries.flatMap(item => item.tags || []))].sort((a,b) => a.localeCompare(b,'pt-BR')).map(tag => '<option>' + safe(tag) + '</option>').join('') + '</select><select id="favorites" aria-label="Favoritos"><option value="">Todos os materiais</option><option value="yes">Só favoritos</option></select><select id="sort" aria-label="Ordenação"><option value="">Mais recentes</option><option value="title">Título A–Z</option><option value="subject">Por matéria</option></select>' : '') + '</div><div class="grid" id="cards"></div>';
+  const update = () => {
+    const matching = entries.filter(item =>
+      (page === 'exercicios' ? item.type === 'exercicio' : !filters.type || item.type === filters.type) &&
+      (!filters.scope || item.scope === filters.scope) &&
+      (page !== 'biblioteca' || ((!filters.favorites || item.favorite) && (!filters.tag || item.tags?.includes(filters.tag)))) &&
+      norm([item.title,item.subject,item.filename || '',...(item.tags || [])].join(' ')).includes(norm(filters.search.trim()))
+    );
+    if (page === 'biblioteca' && filters.sort) {
+      matching.sort((a,b) => a[filters.sort].localeCompare(b[filters.sort],'pt-BR'));
+    }
+    showCards($('#cards'),matching);
+  };
   for (const key of Object.keys(filters)) {
     const input = $('#' + key);
     if (!input) continue;
     input.value = filters[key];
+    if (input instanceof HTMLSelectElement && input.selectedIndex < 0) { input.selectedIndex = 0; filters[key] = ''; }
     input.oninput = () => { filters[key] = input.value; update(); };
   }
   update();
@@ -121,7 +150,8 @@ function showItem(item) {
     body += '<p class="reading">' + safe(item.body) + '</p>';
     if (item.type === 'arquivo') body += '<button class="button primary" id="download">Baixar ' + safe(item.filename) + '</button>';
   }
-  if (editable) body += '<div class="actions">' + (item.type === 'livro' ? '<button class="button primary" id="share-book">Compartilhar na Comunidade</button>' : '') + '<button class="button" id="edit">Editar</button><button class="button" id="remove">Excluir</button></div>';
+  if (item.tags?.length) body += '<p class="meta">' + safe(item.tags.join(' · ')) + '</p>';
+  if (editable) body += '<div class="actions">' + (item.type === 'livro' ? '<button class="button primary" id="share-book">Compartilhar no chat</button>' : '') + '<button class="button" id="edit">Editar</button><button class="button" id="remove">Excluir</button></div>';
   open(item.title, body);
   if (item.type === 'exercicio') $('#answer').onsubmit = async event => {
     event.preventDefault();
@@ -163,7 +193,7 @@ function showItem(item) {
 }
 
 function shareBook(item) {
-  open('Compartilhar livro', '<p class="reading">' + safe(item.title) + '</p><p>Uma cópia dos capítulos ficará disponível na conversa geral. Só compartilhe o que você quer que os outros participantes leiam.</p><form id="publish-book"><label>Mensagem opcional<textarea name="message" maxlength="2000" rows="3"></textarea></label><button class="button primary">Publicar na Comunidade</button><p class="meta" role="status"></p></form>');
+  open('Compartilhar livro', '<p class="reading">' + safe(item.title) + '</p><p>Uma cópia dos capítulos ficará disponível na conversa geral. Só compartilhe o que você quer que os outros participantes leiam.</p><form id="publish-book"><label>Mensagem opcional<textarea name="message" maxlength="2000" rows="3"></textarea></label><button class="button primary">Publicar no chat</button><p class="meta" role="status"></p></form>');
   $('#publish-book').onsubmit = event => runForm(event, async () => {
     const message = new FormData(event.target).get('message').trim();
     const book = {
@@ -177,7 +207,7 @@ function shareBook(item) {
     dialog.close();
     if (currentRoute() === 'comunidade') render();
     else location.hash = '#comunidade';
-    notify('Livro publicado na Comunidade.');
+    notify('Livro publicado em resenhax do clubexxx.');
   });
 }
 
@@ -186,7 +216,7 @@ const area = (name, label, value = '', extra = '') => '<label>' + label + '<text
 
 function editor(item = {}) {
   if (!canWrite()) { account(); return; }
-  open(item.id ? 'Editar material' : 'Novo material', '<form id="editor"><label>Tipo<select name="type" ' + (item.id ? 'disabled' : '') + '>' + Object.entries(kinds).map(([key,[label]]) => '<option value="' + key + '"' + (item.type === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">Salvar material</button><p class="meta" role="status"></p></form>');
+  open(item.id ? 'Editar material' : 'Novo material', '<form id="editor"><label>Tipo<select name="type" ' + (item.id ? 'disabled' : '') + '>' + Object.entries(kinds).map(([key,[label]]) => '<option value="' + key + '"' + (item.type === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + input('tags','Etiquetas separadas por vírgula',(item.tags || []).join(', '),'maxlength="240"') + '<label class="option"><input type="checkbox" name="favorite"' + (item.favorite ? ' checked' : '') + '> Marcar como favorito</label>' + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">Salvar material</button><p class="meta" role="status"></p></form>');
   const form = $('#editor');
   const fields = $('#fields');
   const type = form.elements.type;
@@ -218,6 +248,8 @@ function editor(item = {}) {
     const data = new FormData(form);
     const text = key => data.get(key).trim();
     const record = {id:item.id || crypto.randomUUID(),type:type.value,title:text('title'),subject:text('subject'),scope:text('scope'),body:text('body')};
+    record.tags = [...new Set(text('tags').split(',').map(tag => tag.trim()).filter(Boolean))];
+    record.favorite = data.has('favorite');
     if (!record.title || !record.subject || (['resumo','exercicio'].includes(record.type) && !record.body)) throw Error('Preencha os campos obrigatórios.');
     if (record.type === 'exercicio') {
       Object.assign(record, {options:data.getAll('option').map(value => value.trim()),answer:Number(data.get('answer')),explanation:text('explanation')});

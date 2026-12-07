@@ -1,6 +1,7 @@
 const group = document.querySelector('.portrait-flight');
 let portraits = new Map();
 let enabled = true;
+let onOverview = false;
 const played = new Set();
 const defaultSound = '/voce-vem-almocar.mp3';
 const toggle = document.querySelector('#portrait-toggle');
@@ -66,9 +67,9 @@ audio.addEventListener('error', () => finish(false, true));
 
 function setEnabled(value) {
   enabled = value;
-  group.hidden = portraits.size === 0 || !enabled;
+  group.hidden = portraits.size === 0 || !enabled || !onOverview;
   toggle.setAttribute('aria-pressed', String(enabled));
-  if (!enabled) {
+  if (!enabled || !onOverview) {
     finish(false);
     status.hidden = true;
   }
@@ -85,6 +86,11 @@ toggle.addEventListener('click', () => {
   try { localStorage.setItem(preference, String(!enabled)); }
   catch { /* The current page still honors the setting. */ }
 });
+
+export function setPortraitPage(visible) {
+  onOverview = visible;
+  setEnabled(enabled);
+}
 
 export function setPortraits(profiles) {
   const next = new Map();
