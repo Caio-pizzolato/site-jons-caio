@@ -4,7 +4,7 @@ Central de estudos com contas individuais. Materiais e respostas pertencem à co
 
 ## Ativar o Supabase
 
-1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql`, `study-public-books.sql`, `code-workspace.sql`, `study-book-drafts.sql` e `code-rename.sql` no SQL Editor, uma vez cada.
+1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql`, `study-public-books.sql`, `code-workspace.sql`, `study-book-drafts.sql`, `code-rename.sql` e `code-assets.sql` no SQL Editor, uma vez cada.
 2. Em Authentication, habilite novos cadastros e o provedor Email, desabilite **Confirm email** e deixe o login anônimo desabilitado. Defina a senha mínima de oito caracteres no provedor.
 3. Em `public/config.js`, preencha a URL HTTPS do projeto e a chave pública **publishable**. A chave secreta ou de serviço fica fora do código.
 4. Publique a atualização. Ao criar uma conta, escolha o nome de usuário e a senha. Depois, envie a foto e selecione o áudio padrão ou envie um MP3.
@@ -27,7 +27,7 @@ A importação lê arquivos de texto públicos de até 100 KB. Uma conta GitHub 
 
 ### Terminal do projeto
 
-No Explorador, crie arquivos e pastas digitando o nome diretamente na árvore. O menu de uma pasta permite criar itens dentro dela, enviar arquivos ou copiar seu caminho. Arraste arquivos de texto UTF-8 do computador para a árvore ou use **Enviar arquivos**. Use o menu de ações ou **F2** sobre um item para renomeá-lo. Renomear uma pasta atualiza os caminhos internos e mantém a edição compartilhada dos arquivos abertos. Para atualizar um banco existente, aplique `code-workspace.sql` antes de publicar a nova versão.
+No Explorador, crie arquivos e pastas digitando o nome diretamente na árvore. O menu de uma pasta permite criar itens dentro dela, enviar arquivos ou copiar seu caminho. Arraste arquivos do computador para a árvore ou use **Enviar arquivos**. Arquivos de código e texto compatíveis de até 100 KB ficam editáveis. PDFs, imagens e outros anexos de até 25 MB ficam no armazenamento privado do projeto e podem ser baixados pelos colaboradores. Use o menu de ações ou **F2** para renomear. Use **Excluir** no menu ou pressione Delete e confirme para remover um arquivo ou uma pasta inteira. Renomear uma pasta atualiza os caminhos internos e mantém a edição compartilhada dos arquivos abertos. Para atualizar um banco existente, aplique `code-workspace.sql` antes de publicar a nova versão.
 
 **Executar** roda JavaScript, TypeScript, Python, SQLite, Java e C/C++ no navegador. O terminal usa as versões compartilhadas dos arquivos e a edição atual do arquivo aberto. As execuções são individuais e o código não sai do navegador para ser compilado. Use `help`, `run caminho`, `build caminho`, `check`, `packages`, `ls`, `cat`, `clear` e `stop`.
 

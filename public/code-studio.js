@@ -3,9 +3,11 @@ import { openLiveFile, readWorkspaceFile, readWorkspaceFiles } from './code-live
 import { mountTerminal } from './workspace-terminal.js';
 import { icon, iconNode } from './icons.js';
 import { fileGlyph, folderGlyph } from './explorer-icons.js';
+import { cleanRemovedAssets, editableUpload, imagePreviewType, readAsset, uploadAsset } from './code-assets.js';
 
 const repoPattern = /^[a-z0-9-]+\/[a-z0-9_.-]+$/i;
-const fileFields = 'id,room_id,name,content,revision,updated_at';
+const entryFields = 'id,name,revision,asset_key,asset_size,asset_type';
+const fileFields = entryFields+',room_id,content,updated_at';
 const utf8 = new TextEncoder();
 
 export function normalizeRepository(input) {
@@ -107,6 +109,11 @@ export function mountCode(root,client,userId,addToBook) {
           <div id="code-editor" class="code-surface code-mirror"></div>
           <div class="code-footer"><span id="code-language"></span><span id="code-position"></span><span>Colaboração ao vivo</span></div>
         </div>
+        <section id="code-asset" class="code-asset" aria-label="Anexo do projeto" hidden>
+          <div id="code-asset-symbol"></div><h2 id="code-asset-name"></h2><p class="meta" id="code-asset-detail"></p>
+          <button class="button primary" id="code-asset-download" type="button">${icon('download')} Baixar anexo</button>
+          <img id="code-asset-image" alt="" hidden>
+        </section>
         <section id="workspace-terminal" class="workspace-terminal" aria-label="Terminal do projeto" hidden>
           <header class="terminal-bar">
             <strong>Terminal</strong>
@@ -121,6 +128,17 @@ export function mountCode(root,client,userId,addToBook) {
       </div>
     </section>
     <div id="explorer-menu" class="explorer-menu" role="menu" aria-label="Ações do Explorador" hidden></div>
+    <dialog class="code-delete-dialog" aria-labelledby="code-delete-title">
+      <div class="dialog-header"><h2 id="code-delete-title">Excluir item</h2></div>
+      <form id="code-delete-form">
+        <p id="code-delete-path" class="meta"></p><p id="code-delete-description"></p>
+        <div class="actions">
+          <button type="button" class="button" id="code-delete-cancel">Cancelar</button>
+          <button type="submit" class="button code-delete-confirm">${icon('trash-2')} Excluir</button>
+        </div>
+        <p class="meta" id="code-delete-status" role="status"></p>
+      </form>
+    </dialog>
     <dialog class="code-rename-dialog" aria-labelledby="code-rename-title">
       <div class="dialog-header"><h2 id="code-rename-title">Renomear</h2></div>
       <form id="code-rename-form">
@@ -180,7 +198,7 @@ export function mountCode(root,client,userId,addToBook) {
       save:() => live?.flush(),
       undo:() => live?.undo(),
       redo:() => live?.redo(),
-      projectPaths:() => files.map(file => file.name),
+      projectPaths:() => files.filter(file => !file.asset_key).map(file => file.name),
       renameFile:name => { if (current) openRename(current.name,current.id,name); },
       position:(line,column) => { find('#code-position').textContent = 'Ln ' + line + ', Col ' + column; }
     });
@@ -211,7 +229,7 @@ export function mountCode(root,client,userId,addToBook) {
       if (current && live) editor.focus();
       else terminalButton.focus();
     },
-    getEntry:() => current?.name,
+    getEntry:() => current?.asset_key ? undefined : current?.name,
     getPaths:() => [...savedFolders.map(folder => folder.name+'/'),...files.map(file => file.name)].sort(),
     snapshot:async () => {
       if (!room) throw Error('Abra um projeto primeiro.');
@@ -249,6 +267,12 @@ export function mountCode(root,client,userId,addToBook) {
   const renameForm = find('#code-rename-form');
   const renameInput = renameForm.elements.name;
   const renameStatus = find('#code-rename-status');
+  const deleteDialog = find('.code-delete-dialog');
+  const deleteForm = find('#code-delete-form');
+  const deleteStatus = find('#code-delete-status');
+  let deleteTarget, previewUrl;
+  let cleaning;
+  const cleanup = (reap = false) => cleaning ||= cleanRemovedAssets(client,{reap}).finally(() => { cleaning = undefined; });
   let renameTarget;
 
   function openRename(path,fileId,suggestion = '') {
@@ -283,13 +307,15 @@ export function mountCode(root,client,userId,addToBook) {
     const items = fileId ? [
       ['pencil','Renomear',() => openRename(path,fileId)],
       ['copy','Copiar caminho',() => copyPath(path)],
-      ['download','Baixar arquivo',() => downloadEntry(fileId)]
+      ['download','Baixar arquivo',() => downloadEntry(fileId)],
+      ['trash-2','Excluir',() => openDelete(path,fileId)]
     ] : [
       ['file-plus','Novo arquivo',() => startEntry(path,false)],
       ['folder-plus','Nova pasta',() => startEntry(path,true)],
       ['upload','Enviar arquivos',() => selectUpload(path)]
     ];
-    if (!fileId && path) items.push(['pencil','Renomear',() => openRename(path)],['copy','Copiar caminho',() => copyPath(path)]);
+    if (!fileId && path) items.push(['pencil','Renomear',() => openRename(path)],['copy','Copiar caminho',() => copyPath(path)],
+      ['trash-2','Excluir pasta',() => openDelete(path)]);
     menu.replaceChildren();
     for (const [glyph,label,run] of items) {
       const item = labelButton(label,() => {
@@ -297,6 +323,7 @@ export function mountCode(root,client,userId,addToBook) {
         void Promise.resolve().then(run).catch(report);
       },'explorer-menu-item');
       item.prepend(iconNode(glyph));
+      if (glyph === 'trash-2') item.classList.add('explorer-menu-danger');
       item.setAttribute('role','menuitem');
       menu.append(item);
     }
@@ -337,10 +364,11 @@ export function mountCode(root,client,userId,addToBook) {
     node.addEventListener('contextmenu',open);
     node.addEventListener('keydown',event => {
       if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) open(event);
-      if (event.key !== 'F2') return;
+      if (event.key !== 'F2' && event.key !== 'Delete') return;
       event.preventDefault();
       event.stopPropagation();
-      openRename(path,fileId);
+      if (event.key === 'Delete') openDelete(path,fileId);
+      else openRename(path,fileId);
     });
     const action = labelButton('',event => {
       event.preventDefault();
@@ -378,6 +406,12 @@ export function mountCode(root,client,userId,addToBook) {
   async function downloadEntry(fileId) {
     if (current?.id === fileId && live) { downloadText(current.name,live.value()); return; }
     const targetRoom = room.id;
+    const asset = files.find(file => file.id === fileId && file.asset_key);
+    if (asset) {
+      const blob = await readAsset(client,asset.asset_key);
+      if (!disposed && room?.id === targetRoom) downloadBlob(asset.name,blob);
+      return;
+    }
     const entry = await readWorkspaceFile(client,targetRoom,fileId);
     if (!disposed && room?.id === targetRoom) downloadText(entry.name,entry.content);
   }
@@ -428,13 +462,10 @@ export function mountCode(root,client,userId,addToBook) {
         if (disposed || room?.id !== target.roomId) return;
         try {
           const name = joinPath(target.parent,entryName(file.name));
-          if (file.size > 100000) throw Error('limite de 100 KB');
-          let content;
-          try { content = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()); }
-          catch { throw Error('somente texto UTF-8'); }
-          if (content.includes(String.fromCharCode(0))) throw Error('somente texto UTF-8');
+          const content = await editableUpload(file);
           if (disposed || room?.id !== target.roomId) return;
-          checked(await client.from('code_files').insert({room_id:target.roomId,name,content}));
+          if (content === null) await uploadAsset(client,{roomId:target.roomId,userId,name,file});
+          else checked(await client.from('code_files').insert({room_id:target.roomId,name,content}));
           uploaded++;
         } catch (error) {
           errors.push(file.name+' ('+(error.message || 'envio falhou')+')');
@@ -448,6 +479,7 @@ export function mountCode(root,client,userId,addToBook) {
         (errors.length ? ' Falhas em '+errors.slice(0,3).join(', ')+(errors.length > 3 ? ' e mais '+(errors.length-3) : '')+'.' : '');
     } finally {
       if (activeUpload === operation) activeUpload = undefined;
+      if (errors.length) void cleanup().catch(() => {});
     }
   }
 
@@ -520,6 +552,42 @@ export function mountCode(root,client,userId,addToBook) {
       } finally { entry.saving = false; }
     });
   }
+
+  function openDelete(path,fileId) {
+    if (!room || disposed || deleteDialog.open || deleteForm.querySelector('[type="submit"]').disabled) return;
+    deleteTarget = {roomId:room.id,path,fileId};
+    find('#code-delete-title').textContent = fileId ? 'Excluir arquivo?' : 'Excluir pasta?';
+    find('#code-delete-path').textContent = path;
+    find('#code-delete-description').textContent = fileId
+      ? 'O arquivo será removido do projeto para todos os colaboradores.'
+      : 'A pasta e todo o conteúdo dela serão removidos para todos os colaboradores.';
+    deleteStatus.textContent = '';
+    deleteDialog.showModal();
+    find('#code-delete-cancel').focus();
+  }
+
+  find('#code-delete-cancel').onclick = () => deleteDialog.close();
+  wireForm(deleteForm,deleteStatus,async () => {
+    const target = deleteTarget;
+    if (!target || room?.id !== target.roomId) throw Error('O projeto mudou. Abra o item novamente.');
+    deleteStatus.textContent = 'Excluindo…';
+    checked(await client.rpc('delete_code_entry',{
+      target_room:target.roomId,source_path:target.path,target_file:target.fileId || null
+    }));
+    deleteDialog.close();
+    if (!disposed && room?.id === target.roomId) {
+      if (current && (target.fileId ? current.id === target.fileId : current.name.startsWith(target.path+'/'))) {
+        resetOpenFile(true);
+        showFilePath(room.title);
+      }
+      status.textContent = target.fileId ? 'Arquivo excluído.' : 'Pasta excluída.';
+      try { await fileList(target.roomId); }
+      catch { if (room?.id === target.roomId) status.textContent = 'Item excluído. Atualizando o Explorador…'; }
+      if (room?.id === target.roomId) tree.focus();
+    }
+    try { await cleanup(); }
+    catch { if (!disposed && room?.id === target.roomId) status.textContent = 'Item excluído. A limpeza dos anexos será retomada depois.'; }
+  });
 
   find('#code-rename-cancel').onclick = () => renameDialog.close();
   wireForm(renameForm,renameStatus,async data => {
@@ -629,7 +697,7 @@ export function mountCode(root,client,userId,addToBook) {
   async function fileList(roomId) {
     const request = ++filesRequest;
     const [result,folders] = await Promise.all([
-      client.from('code_files').select('id,name,revision').eq('room_id',roomId).order('name').limit(100).then(checked),
+      client.from('code_files').select(entryFields).eq('room_id',roomId).eq('asset_ready',true).order('name').limit(100).then(checked),
       client.from('code_folders').select('name').eq('room_id',roomId).order('name').limit(500).then(checked)
     ]);
     if (disposed || room?.id !== roomId || request !== filesRequest) return;
@@ -638,8 +706,15 @@ export function mountCode(root,client,userId,addToBook) {
     const updated = current && files.find(file => file.id === current.id);
     if (updated && updated.name !== current.name) {
       current = {...current,name:updated.name};
-      find('#code-language').textContent = editor.rename(current.name);
+      if (current.asset_key) {
+        find('#code-asset-name').textContent = current.name.split('/').at(-1);
+        find('#code-asset-symbol').replaceChildren(fileGlyph(current.name));
+      } else find('#code-language').textContent = editor.rename(current.name);
       showFilePath(current.name);
+    } else if (current && !updated && files.length < 100) {
+      resetOpenFile(true);
+      showFilePath(room.title);
+      status.textContent = 'O arquivo aberto foi excluído do projeto.';
     }
     explorer();
   }
@@ -663,20 +738,66 @@ export function mountCode(root,client,userId,addToBook) {
     find('#code-redo').disabled = !canRedo;
   }
 
-  async function openFile(item) {
-    if (current?.id === item.id && live) return;
-    live?.close();
+  function clearPreview() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+    const image = find('#code-asset-image');
+    image.removeAttribute('src');
+    image.hidden = true;
+    find('#code-asset').hidden = true;
+  }
+
+  function resetOpenFile(discard = false) {
+    sequence++;
+    live?.close({discard});
     live = undefined;
     current = undefined;
     showHistory(false,false);
     editor?.hide();
+    clearPreview();
     find('#editor-tools').hidden = true;
     find('#code-empty').hidden = false;
+  }
+
+  function showAsset(file,request) {
+    current = file;
+    const name = file.name.split('/').at(-1);
+    const units = file.asset_size >= 1000000 ? [1000000,'MB'] : file.asset_size >= 1000 ? [1000,'KB'] : [1,'B'];
+    const size = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1}).format(file.asset_size/units[0]);
+    showFilePath(file.name);
+    find('#code-asset-symbol').replaceChildren(fileGlyph(name));
+    find('#code-asset-name').textContent = name;
+    find('#code-asset-detail').textContent = size+' '+units[1]+(file.asset_type === 'application/octet-stream' ? '' : ' · '+file.asset_type);
+    find('#code-asset').hidden = false;
+    find('#code-empty').hidden = true;
+    status.textContent = '';
+    if (compactWorkspace.matches) setExplorerVisible(false);
+    explorer();
+    const type = imagePreviewType(file);
+    if (type) void readAsset(client,file.asset_key).then(blob => {
+      if (disposed || request !== sequence) return;
+      previewUrl = URL.createObjectURL(new Blob([blob],{type}));
+      const image = find('#code-asset-image');
+      image.alt = name;
+      image.src = previewUrl;
+      image.hidden = false;
+    }).catch(error => { if (request === sequence) report(error); });
+  }
+
+  find('#code-asset-download').onclick = () => {
+    if (current?.asset_key) void downloadEntry(current.id).catch(report);
+  };
+
+  async function openFile(item) {
+    if (current?.id === item.id) return;
+    resetOpenFile();
+    const request = sequence;
+    if (item.asset_key) { showAsset(item,request); return; }
     status.textContent = 'Conectando ao editor ao vivo…';
-    const request = ++sequence;
     const [data] = await Promise.all([client.from('code_files').select(fileFields).eq('id',item.id).single(),loadEditor()]);
     const file = checked(data);
     if (disposed || request !== sequence || room?.id !== file.room_id) return;
+    if (file.asset_key) { showAsset(file,request); return; }
     const isOpen = () => !disposed && request === sequence;
     const connection = await openLiveFile(client,file,userId,{
       getSelection:() => isOpen() ? editor.selection() : null,
@@ -698,11 +819,8 @@ export function mountCode(root,client,userId,addToBook) {
   }
 
   async function openRoom(item) {
-    live?.close();
-    live = undefined;
-    sequence++;
+    resetOpenFile();
     room = item;
-    current = null;
     files = [];
     savedFolders = [];
     terminal.reset();
@@ -854,7 +972,7 @@ export function mountCode(root,client,userId,addToBook) {
     try {
       checked(await client.from('code_rooms').delete().eq('id',target.id));
       if (room?.id === target.id) {
-        live?.close();
+        resetOpenFile(true);
         terminal.reset();
         terminalButton.disabled = true;
         setExplorerVisible(true);
@@ -869,6 +987,8 @@ export function mountCode(root,client,userId,addToBook) {
       }
       await roomList();
       status.textContent = 'Projeto excluído.';
+      try { await cleanup(); }
+      catch { if (!disposed && !room) status.textContent = 'Projeto excluído. A limpeza dos anexos será retomada depois.'; }
     } catch (error) { report(error); }
   };
 
@@ -919,7 +1039,11 @@ export function mountCode(root,client,userId,addToBook) {
   };
 
   function downloadText(path,content) {
-    const url = URL.createObjectURL(new Blob([content],{type:'text/plain'}));
+    downloadBlob(path,new Blob([content],{type:'text/plain'}));
+  }
+
+  function downloadBlob(path,blob) {
+    const url = URL.createObjectURL(blob);
     const link = dom('a');
     link.href = url;
     link.download = path.split('/').at(-1);
@@ -1114,5 +1238,6 @@ export function mountCode(root,client,userId,addToBook) {
   };
 
   roomList().catch(report);
-  return () => { disposed = true; document.removeEventListener('pointerdown',outsideMenu); clearInterval(watch); terminal.close(); live?.close(); editor?.destroy(); };
+  void cleanup(true).catch(() => {});
+  return () => { disposed = true; document.removeEventListener('pointerdown',outsideMenu); clearInterval(watch); terminal.close(); live?.close(); clearPreview(); editor?.destroy(); };
 }

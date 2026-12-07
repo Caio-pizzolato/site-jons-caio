@@ -499,3 +499,14 @@ body.code-full>.sidebar,.code-full main>.top{display:none}
 
 .code-actions .code-tool-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .code-actions button:has(.code-tool-label){width:33px;padding-inline:4px}
+
+.explorer-menu-danger,.explorer-menu-danger .site-icon{color:#ffb1ba}
+.code-delete-confirm{border-color:#b84e62;background:#8e3146;color:#fff}
+.code-delete-confirm:hover{background:#a83d53}
+.code-delete-dialog .meta{overflow-wrap:anywhere}
+.code-delete-dialog #code-delete-status:empty{display:none}
+.code-asset{display:flex;flex:1 1 auto;min-height:0;flex-direction:column;align-items:center;gap:8px;padding:20px;overflow:auto;text-align:center}
+.code-asset h2,.code-asset p{margin:0;overflow-wrap:anywhere}
+.code-asset #code-asset-symbol{display:grid;place-items:center;width:42px;height:42px;background:#292139;border-radius:10px}
+.code-asset #code-asset-symbol .explorer-glyph,.code-asset #code-asset-symbol .site-icon{width:23px;height:23px}
+.code-asset img{display:block;max-width:min(100%,900px);max-height:65vh;object-fit:contain;margin-top:10px;border-radius:7px}

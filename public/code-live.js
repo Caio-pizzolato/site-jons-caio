@@ -53,7 +53,7 @@ export async function readWorkspaceFile(client,roomId,fileId) {
 
 export async function readWorkspaceFiles(client,roomId,active) {
   const rows = checked(await client.from('code_files').select('id,name,content')
-    .eq('room_id',roomId).order('name').limit(101));
+    .eq('room_id',roomId).is('asset_key',null).order('name').limit(101));
   if (rows.length > 100) throw Error('A execução aceita projetos com até 100 arquivos.');
   const Y = await yjs();
   let total = 0;
@@ -239,12 +239,13 @@ export async function openLiveFile(client,file,userId,{onRemote,onStatus,getSele
       },'local');
     },
     flush,
-    close() {
+    close({discard = false} = {}) {
       disposed=true;
       clearInterval(interval);
       clearTimeout(timer);
       void client.removeChannel(channel);
-      void flush();
+      if (discard) { pending = []; keep(); }
+      else void flush();
       history.destroy();
       doc.destroy();
     }
