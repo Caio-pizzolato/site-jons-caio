@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11131e">
+  <meta name="description" content="Biblioteca de estudos, resumos e exercícios de Caio e Jons.">
+  <title>Estúdio de Estudos | Caio &amp; Jons</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+  <aside class="sidebar">
+    <a class="brand" href="#inicio"><span class="logo" data-icon="book"></span><span>Estúdio de Estudos<small>CAIO &amp; JONS</small></span></a>
+    <nav aria-label="Navegação principal">
+      <a href="#inicio" data-view="inicio"><span data-icon="home"></span>Visão geral</a>
+      <a href="#biblioteca" data-view="biblioteca"><span data-icon="library"></span>Biblioteca</a>
+      <a href="#exercicios" data-view="exercicios"><span data-icon="check"></span>Exercícios</a>
+    <a href="#jogo" data-view="jogo"><span data-icon="game"></span>Arena</a></nav>
+    <button class="workspace" id="account" aria-label="Configurações do espaço de estudos"><span class="avatar">CJ</span><span>Caio &amp; Jons<small id="mode">Modo local</small></span><span data-icon="settings"></span></button>
+  </aside>
+  <main id="conteudo" tabindex="-1">
+    <header class="top"><p id="location">Espaço de estudos <span>/</span> Visão geral</p><button class="button primary" id="add"><span data-icon="plus"></span>Novo material</button></header>
+    <div id="view"></div>
+    <p class="status" id="status" role="status"></p>
+  </main>
+  <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
+</body>
+</html>

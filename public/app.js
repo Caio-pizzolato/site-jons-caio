@@ -1,0 +1,315 @@
+import { shared } from './config.js';
+import { examples } from './examples.js';
+import { play } from './game.js';
+
+const paths = {
+  book:'<path d="M12 7C8 4 5 4 3 5v14c3-1 6 0 9 2 3-2 6-3 9-2V5c-2-1-5-1-9 2v14"/>',
+  home:'<path d="m3 10 9-7 9 7v10H3z M9 20v-6h6v6"/>',
+  library:'<path d="M4 4h4v16H4z M10 4h4v16h-4z M16 5l3-1 4 15-3 1z"/>',
+  check:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
+  settings:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  file:'<path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8m-8 4h8"/>',
+  game:'<path d="M8 7h8c3 0 4 2 5 6l1 4c0 2-2 3-4 1l-3-3H9l-3 3c-2 2-4 1-4-1l1-4c1-4 2-6 5-6z M6 11h5m-2.5-2.5v5M16 11h.01m3 2h.01"/>'
+};
+const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
+const $ = (selector, node = document) => node.querySelector(selector);
+const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const read = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+};
+const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+const kinds = {resumo:['Resumo','book',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
+const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena'};
+const configured = Boolean(shared.url && shared.key);
+const dialog = $('#dialog');
+const content = $('#dialog-content');
+const view = $('#view');
+const filters = {search:'',scope:'',type:''};
+let items = configured ? [] : read('estudio-material', []);
+let scores = configured ? [] : read('estudio-scores', []);
+let solved = read('estudio-solved', {});
+let client, session, synced = !configured, disposeGame;
+
+const notify = message => { $('#status').textContent = message; };
+const local = (name, value) => localStorage.setItem('estudio-' + name, JSON.stringify(value));
+const allItems = () => [...items, ...examples];
+const canWrite = () => !configured || Boolean(session && synced);
+const currentRoute = () => Object.hasOwn(routes, location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
+
+function open(title, body) {
+  content.innerHTML = '<div class="dialog-header"><h2 id="dialog-title">' + safe(title) + '</h2><button class="button close" type="button" id="close" aria-label="Fechar">×</button></div>' + body;
+  $('#close').onclick = () => dialog.close();
+  if (!dialog.open) dialog.showModal();
+}
+
+function card(item) {
+  const [label, symbol, tone] = kinds[item.type];
+  const description = item.type === 'livro' ? item.chapters.length + ' capítulos' : item.type === 'arquivo' ? item.filename : item.body;
+  return '<article class="card"><div class="card-top"><span class="tile ' + tone + '">' + icon(symbol) + '</span><span class="badge">' + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button></article>';
+}
+
+function showCards(target, entries) {
+  target.innerHTML = entries.length ? entries.map(card).join('') : '<p class="empty">Nenhum material encontrado.</p>';
+  target.querySelectorAll('[data-open]').forEach(button => {
+    button.onclick = () => showItem(entries.find(item => item.id === button.dataset.open));
+  });
+}
+
+function render() {
+  disposeGame?.();
+  disposeGame = undefined;
+  const page = currentRoute();
+  $('#location').innerHTML = 'Espaço de estudos <span>/</span> ' + routes[page];
+  document.querySelectorAll('[data-view]').forEach(link => {
+    if (link.dataset.view === page) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  $('#mode').textContent = configured ? (session ? 'Espaço compartilhado' : 'Entrar no espaço') : 'Modo local';
+  if (page === 'jogo') {
+    view.innerHTML = '<div class="page-heading"><h1>Arena</h1><p>Pilote um vaga-lume entre cristais e dispute o recorde.</p></div><div id="game"></div>';
+    disposeGame = play($('#game'), scores, canWrite(), saveScore, configured ? session?.user.id : null);
+    return;
+  }
+
+  const entries = allItems();
+  if (page === 'inicio') {
+    const stats = [[entries.length,'Materiais','library',''],[new Set(entries.map(item => item.subject)).size,'Matérias','book','peach'],[entries.filter(item => item.type === 'exercicio' && solved[item.id] === item.answer).length,'Exercícios acertados','check','mint']];
+    view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Seu espaço para<br>aprender mais.</h1><p>Da faculdade aos estudos por conta própria. Encontre seus materiais, faça exercícios e monte seus próprios livros.</p><a class="button primary" href="#biblioteca">Abrir biblioteca</a></div><div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><b>' + icon('book') + '</b><em>✦</em><em>✧</em></div></section><div class="stats">' + stats.map(([count,label,symbol,tone]) => '<div class="stat"><span class="tile ' + tone + '">' + icon(symbol) + '</span><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('') + '</div><section><div class="section-heading"><div><h2>Na biblioteca</h2><p>' + (items.length ? 'Materiais adicionados recentemente.' : 'Materiais de exemplo para começar.') + '</p></div><a class="button" href="#biblioteca">Ver tudo</a></div><div class="grid" id="cards"></div></section>';
+    showCards($('#cards'), entries.slice(0, 3));
+    return;
+  }
+
+  view.innerHTML = '<div class="page-heading"><h1>' + routes[page] + '</h1><p>' + (page === 'biblioteca' ? 'Encontre resumos, livros, arquivos e exercícios por matéria.' : 'Pratique com questões comentadas.') + '</p></div><div class="filters"><input type="search" id="search" placeholder="Buscar por título ou matéria" aria-label="Buscar por título ou matéria"><select id="scope" aria-label="Área"><option value="">Todas as áreas</option><option>Faculdade</option><option>Estudo pessoal</option></select>' + (page === 'biblioteca' ? '<select id="type" aria-label="Tipo de material"><option value="">Todos os tipos</option>' + Object.entries(kinds).map(([key,[label]]) => '<option value="' + key + '">' + label + '</option>').join('') + '</select>' : '') + '</div><div class="grid" id="cards"></div>';
+  const update = () => showCards($('#cards'), entries.filter(item =>
+    (page === 'exercicios' ? item.type === 'exercicio' : !filters.type || item.type === filters.type) &&
+    (!filters.scope || item.scope === filters.scope) && norm(item.title + ' ' + item.subject).includes(norm(filters.search.trim()))
+  ));
+  for (const key of Object.keys(filters)) {
+    const input = $('#' + key);
+    if (!input) continue;
+    input.value = filters[key];
+    input.oninput = () => { filters[key] = input.value; update(); };
+  }
+  update();
+}
+
+function showItem(item) {
+  const editable = canWrite() && items.some(entry => entry.id === item.id);
+  let body = '<p class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</p>';
+  if (item.type === 'exercicio') {
+    body += '<p class="reading">' + safe(item.body) + '</p><form id="answer"><fieldset><legend>Escolha uma alternativa</legend>' + item.options.map((option, index) => '<label class="option"><input required type="radio" name="option" value="' + index + '"' + (solved[item.id] === index ? ' checked' : '') + '>' + safe(option) + '</label>').join('') + '</fieldset><button class="button primary">Conferir resposta</button><p class="feedback" id="feedback" role="status" hidden></p></form>';
+  } else if (item.type === 'livro') {
+    body += '<p class="reading">' + safe(item.body) + '</p>' + item.chapters.map(chapter => '<details><summary>' + safe(chapter.title) + '</summary><p class="reading">' + safe(chapter.body) + '</p></details>').join('');
+  } else {
+    body += '<p class="reading">' + safe(item.body) + '</p>';
+    if (item.type === 'arquivo') body += '<button class="button primary" id="download">Baixar ' + safe(item.filename) + '</button>';
+  }
+  if (editable) body += '<div class="actions"><button class="button" id="edit">Editar</button><button class="button" id="remove">Excluir</button></div>';
+  open(item.title, body);
+  if (item.type === 'exercicio') $('#answer').onsubmit = event => {
+    event.preventDefault();
+    const answer = Number(new FormData(event.target).get('option'));
+    solved = {...solved, [item.id]:answer};
+    const feedback = $('#feedback');
+    feedback.hidden = false;
+    feedback.textContent = (answer === item.answer ? 'Resposta certa! ' : 'Resposta correta: ' + item.options[item.answer] + '. ') + item.explanation;
+    try { local(configured ? 'solved-' + (session?.user.id || 'guest') : 'solved', solved); } catch { notify('O navegador não conseguiu salvar o progresso.'); }
+    if (currentRoute() === 'inicio') render();
+  };
+  if (item.type === 'arquivo') $('#download').onclick = () => {
+    const bytes = Uint8Array.from(atob(item.data), char => char.charCodeAt(0));
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([bytes], {type:'application/octet-stream'}));
+    link.download = item.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  };
+  if (editable) {
+    $('#edit').onclick = () => editor(item);
+    $('#remove').onclick = () => {
+      open('Excluir material?', '<p>' + safe(item.title) + '</p><form id="delete"><button class="button primary">Confirmar exclusão</button><p class="meta" role="status"></p></form>');
+      $('#delete').onsubmit = event => runForm(event, async () => {
+        if (configured) {
+          const {error} = await client.from('materials').delete().eq('id', item.id).select('id').single();
+          if (error) throw error;
+        }
+        const next = items.filter(entry => entry.id !== item.id);
+        if (!configured) local('material', next);
+        items = next;
+        dialog.close();
+        render();
+        notify('Material excluído.');
+      });
+    };
+  }
+}
+
+const input = (name, label, value = '', extra = '') => '<label>' + label + '<input name="' + name + '" value="' + safe(value) + '" ' + extra + '></label>';
+const area = (name, label, value = '', extra = '') => '<label>' + label + '<textarea name="' + name + '" rows="4" maxlength="24000" ' + extra + '>' + safe(value) + '</textarea></label>';
+
+function editor(item = {}) {
+  if (!canWrite()) { account(); return; }
+  open(item.id ? 'Editar material' : 'Novo material', '<form id="editor"><label>Tipo<select name="type" ' + (item.id ? 'disabled' : '') + '>' + Object.entries(kinds).map(([key,[label]]) => '<option value="' + key + '"' + (item.type === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">Salvar material</button><p class="meta" role="status"></p></form>');
+  const form = $('#editor');
+  const fields = $('#fields');
+  const type = form.elements.type;
+  function drawFields() {
+    const kind = type.value;
+    fields.innerHTML = area('body', ({exercicio:'Enunciado',livro:'Apresentação',arquivo:'Descrição',resumo:'Resumo'}[kind]),item.body,kind === 'resumo' || kind === 'exercicio' ? 'required' : '');
+    if (kind === 'exercicio') {
+      fields.innerHTML += Array.from({length:4}, (_, index) => input('option','Alternativa ' + (index + 1),item.options?.[index],'required maxlength="240"')).join('') + '<label>Alternativa correta<select name="answer">' + Array.from({length:4}, (_, index) => '<option value="' + index + '"' + (item.answer === index ? ' selected' : '') + '>' + (index+1) + '</option>').join('') + '</select></label>' + area('explanation','Explicação do gabarito',item.explanation,'required');
+    }
+    if (kind === 'arquivo') fields.innerHTML += '<label>' + (item.filename ? 'Substituir ' + safe(item.filename) : 'Arquivo') + ' (até 1 MB)<input name="file" type="file" ' + (item.filename ? '' : 'required') + '></label>';
+    if (kind === 'livro') {
+      fields.innerHTML += '<div id="chapters"></div><button type="button" class="button" id="add-chapter">Adicionar capítulo</button>';
+      const addChapter = (chapter = {}) => {
+        const group = document.createElement('fieldset');
+        group.innerHTML = '<legend>Capítulo</legend>' + input('chapterTitle','Título',chapter.title,'required maxlength="120"') + area('chapterBody','Conteúdo',chapter.body,'required') + '<button class="button" type="button">Remover capítulo</button>';
+        $('button', group).onclick = () => {
+          if ($('#chapters').children.length > 1) group.remove();
+          else notify('O livro precisa ter pelo menos um capítulo.');
+        };
+        $('#chapters').append(group);
+      };
+      (item.chapters || [{}]).forEach(addChapter);
+      $('#add-chapter').onclick = () => addChapter();
+    }
+  }
+  type.onchange = drawFields;
+  drawFields();
+  form.onsubmit = event => runForm(event, async () => {
+    const data = new FormData(form);
+    const text = key => data.get(key).trim();
+    const record = {id:item.id || crypto.randomUUID(),type:type.value,title:text('title'),subject:text('subject'),scope:text('scope'),body:text('body')};
+    if (!record.title || !record.subject || (['resumo','exercicio'].includes(record.type) && !record.body)) throw Error('Preencha os campos obrigatórios.');
+    if (record.type === 'exercicio') {
+      Object.assign(record, {options:data.getAll('option').map(value => value.trim()),answer:Number(data.get('answer')),explanation:text('explanation')});
+      if (record.options.some(value => !value) || !record.explanation) throw Error('Preencha as alternativas e a explicação.');
+    }
+    if (record.type === 'livro') {
+      const bodies = data.getAll('chapterBody');
+      record.chapters = data.getAll('chapterTitle').map((title,index) => ({title:title.trim(),body:bodies[index].trim()}));
+      if (record.chapters.some(chapter => !chapter.title || !chapter.body)) throw Error('Preencha o título e o conteúdo de todos os capítulos.');
+    }
+    if (record.type === 'arquivo') {
+      const file = data.get('file');
+      Object.assign(record,{filename:item.filename,data:item.data});
+      if (file.name) {
+        if (file.size > 1048576) throw Error('Escolha um arquivo de até 1 MB.');
+        record.filename = file.name;
+        record.data = await new Promise((resolve,reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result.split(',')[1]);
+          reader.onerror = () => reject(Error('Não foi possível ler o arquivo.'));
+          reader.readAsDataURL(file);
+        });
+      }
+    }
+    if (configured) {
+      const {error} = await client.from('materials').upsert({id:record.id,payload:record}).select('id').single();
+      if (error) throw error;
+    }
+    const next = [record, ...items.filter(entry => entry.id !== record.id)];
+    if (!configured) local('material', next);
+    items = next;
+    dialog.close();
+    render();
+    notify('Material salvo.');
+  });
+}
+
+async function runForm(event, task) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = $('button:not([type="button"])', form);
+  const status = $('[role="status"]', form);
+  button.disabled = true;
+  try { await task(); }
+  catch (error) {
+    status.textContent = error.name === 'QuotaExceededError' ? 'O armazenamento do navegador está cheio.' : error.message || 'Não foi possível concluir.';
+  } finally { button.disabled = false; }
+}
+
+async function refresh() {
+  const [materials, ranking] = await Promise.all([
+    client.from('materials').select('payload').order('created_at',{ascending:false}),
+    client.from('ranking').select('user_id,name,score').order('score',{ascending:false})
+  ]);
+  if (materials.error || ranking.error) throw materials.error || ranking.error;
+  items = materials.data.map(row => row.payload);
+  scores = ranking.data;
+  synced = true;
+}
+
+async function saveScore(name, score) {
+  if (!canWrite()) throw Error('Entre no espaço compartilhado para registrar sua pontuação.');
+  if (configured) {
+    const {error} = await client.rpc('save_score', {new_score:score});
+    if (error) throw error;
+    const ranking = await client.from('ranking').select('user_id,name,score').order('score',{ascending:false});
+    if (ranking.error) throw ranking.error;
+    scores = ranking.data;
+  } else {
+    const best = scores.find(row => norm(row.name) === norm(name));
+    if (best && best.score >= score) return scores;
+    const next = [...scores.filter(row => norm(row.name) !== norm(name)), {name,score}].sort((a,b) => b.score-a.score);
+    local('scores', next);
+    scores = next;
+  }
+  return scores;
+}
+
+function account() {
+  if (!configured) {
+    open('Modo local', '<p>Os materiais, as respostas e o placar ficam salvos neste navegador. O modo compartilhado usa contas individuais e um acervo comum.</p>');
+    return;
+  }
+  if (!client) { open('Espaço compartilhado', '<p>Não foi possível conectar. Recarregue a página para tentar novamente.</p>'); return; }
+  if (session) {
+    open('Espaço compartilhado', '<p>' + safe(session.user.email) + '</p><form id="sync"><button class="button primary">Atualizar acervo e placar</button><p class="meta" role="status"></p></form><form id="logout"><button class="button">Sair</button><p class="meta" role="status"></p></form>');
+    $('#sync').onsubmit = event => runForm(event, async () => { await refresh(); render(); dialog.close(); notify('Acervo e placar atualizados.'); });
+    $('#logout').onsubmit = event => runForm(event, async () => {
+      const {error} = await client.auth.signOut({scope:'local'});
+      if (error) throw error;
+      session = undefined;
+      synced = false;
+      items = [];
+      scores = [];
+      solved = {};
+      dialog.close();
+      render();
+    });
+    return;
+  }
+  open('Entrar no espaço compartilhado', '<form id="login">' + input('email','E-mail','','type="email" required autocomplete="username"') + input('password','Senha','','type="password" required autocomplete="current-password"') + '<button class="button primary">Entrar</button><p class="meta" role="status"></p></form>');
+  $('#login').onsubmit = event => runForm(event, async () => {
+    const values = new FormData(event.target);
+    const {data,error} = await client.auth.signInWithPassword({email:values.get('email'),password:values.get('password')});
+    if (error) throw Error('Confira o e-mail e a senha.');
+    session = data.session;
+    solved = read('solved-' + session.user.id, {});
+    try { await refresh(); }
+    finally { render(); }
+    dialog.close();
+  });
+}
+
+document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
+$('#account').onclick = account;
+$('#add').onclick = () => editor();
+window.addEventListener('hashchange', () => { if (location.hash !== '#conteudo') render(); });
+render();
+if (configured) {
+  try {
+    const {createClient} = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
+    client = createClient(shared.url, shared.key);
+    const {data,error} = await client.auth.getSession();
+    if (error) throw error;
+    session = data.session;
+    solved = session ? read('solved-' + session.user.id, {}) : {};
+    if (session) await refresh();
+  } catch (error) { notify('Falha ao carregar o espaço compartilhado.'); }
+  render();
+}
