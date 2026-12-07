@@ -119,7 +119,7 @@ function showItem(item) {
     body += '<p class="reading">' + safe(item.body) + '</p>';
     if (item.type === 'arquivo') body += '<button class="button primary" id="download">Baixar ' + safe(item.filename) + '</button>';
   }
-  if (editable) body += '<div class="actions"><button class="button" id="edit">Editar</button><button class="button" id="remove">Excluir</button></div>';
+  if (editable) body += '<div class="actions">' + (item.type === 'livro' ? '<button class="button primary" id="share-book">Compartilhar na Comunidade</button>' : '') + '<button class="button" id="edit">Editar</button><button class="button" id="remove">Excluir</button></div>';
   open(item.title, body);
   if (item.type === 'exercicio') $('#answer').onsubmit = async event => {
     event.preventDefault();
@@ -141,6 +141,7 @@ function showItem(item) {
     setTimeout(() => URL.revokeObjectURL(link.href), 10000);
   };
   if (editable) {
+    if (item.type === 'livro') $('#share-book').onclick = () => shareBook(item);
     $('#edit').onclick = () => editor(item);
     $('#remove').onclick = () => {
       open('Excluir material?', '<p>' + safe(item.title) + '</p><form id="delete"><button class="button primary">Confirmar exclusão</button><p class="meta" role="status"></p></form>');
@@ -157,6 +158,25 @@ function showItem(item) {
       });
     };
   }
+}
+
+function shareBook(item) {
+  open('Compartilhar livro', '<p class="reading">' + safe(item.title) + '</p><p>Uma cópia dos capítulos ficará disponível na conversa geral. Só compartilhe o que você quer que os outros participantes leiam.</p><form id="publish-book"><label>Mensagem opcional<textarea name="message" maxlength="2000" rows="3"></textarea></label><button class="button primary">Publicar na Comunidade</button><p class="meta" role="status"></p></form>');
+  $('#publish-book').onsubmit = event => runForm(event, async () => {
+    const message = new FormData(event.target).get('message').trim();
+    const book = {
+      title:item.title,
+      subject:item.subject,
+      introduction:item.body,
+      chapters:item.chapters.map(({title,body}) => ({title,body}))
+    };
+    const {error} = await client.from('community_messages').insert({body:message || 'Compartilhou um livro.',book});
+    if (error) throw error;
+    dialog.close();
+    if (currentRoute() === 'comunidade') render();
+    else location.hash = '#comunidade';
+    notify('Livro publicado na Comunidade.');
+  });
 }
 
 const input = (name, label, value = '', extra = '') => '<label>' + label + '<input name="' + name + '" value="' + safe(value) + '" ' + extra + '></label>';

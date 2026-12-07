@@ -4,7 +4,7 @@ Central de estudos com contas individuais. Materiais e respostas pertencem à co
 
 ## Ativar o Supabase
 
-1. Abra um projeto Supabase e execute `supabase.sql` e depois `community.sql` no SQL Editor, uma vez cada.
+1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql` e `community-books.sql` no SQL Editor, uma vez cada.
 2. Em Authentication, habilite novos cadastros e o provedor Email, desabilite **Confirm email** e deixe o login anônimo desabilitado. Defina a senha mínima de oito caracteres no provedor.
 3. Em `public/config.js`, preencha a URL HTTPS do projeto e a chave pública **publishable**. A chave secreta ou de serviço fica fora do código.
 4. Publique a atualização. Ao criar uma conta, escolha o nome de usuário e a senha. Depois, envie a foto e selecione o áudio padrão ou envie um MP3.
@@ -15,7 +15,7 @@ Fotos JPG, PNG ou WebP podem ter até 250 KB. Áudios MP3 e arquivos de estudo p
 
 ## Comunidade
 
-Contas com perfil completo podem conversar, enviar fotos de até 512 KB e reagir às mensagens. Mensagens, fotos e reações da Comunidade são visíveis aos demais participantes. Cada pessoa pode excluir as próprias mensagens.
+Contas com perfil completo podem conversar, enviar fotos de até 512 KB e reagir às mensagens. Mensagens, fotos e reações da Comunidade são visíveis aos demais participantes. Cada pessoa pode excluir as próprias mensagens. Abra um livro da sua biblioteca e clique em **Compartilhar na Comunidade** para publicar uma cópia que os participantes podem ler no chat.
 
 ## Publicar na Vercel
 

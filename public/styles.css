@@ -159,3 +159,6 @@ main{position:relative;isolation:isolate}
 .chat-reactions [aria-pressed="true"]{background:#3c315b;border-color:var(--purple)}
 .chat-composer .actions{justify-content:space-between;align-items:end;margin:0}
 .chat-file input{max-width:100%}
+.chat-book{background:#1b1c30;border-color:#514367;margin-top:10px}
+.chat-book>.meta{margin-top:8px}
+.chat-book details{background:#222539;margin-top:8px;margin-bottom:0}

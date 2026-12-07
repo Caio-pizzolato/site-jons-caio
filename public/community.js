@@ -3,6 +3,7 @@ const reactions = {
   laugh: ['😂', 'Rir'],
   clap: ['👏', 'Aplaudir']
 };
+const messageFields = 'id,user_id,created_at,body,image,book,flight_profiles!community_messages_user_id_fkey(username)';
 const dateFormat = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
 
 function photoData(file) {
@@ -15,6 +16,34 @@ function photoData(file) {
     reader.onerror = () => reject(new Error('Não foi possível ler a foto.'));
     reader.readAsDataURL(file);
   });
+}
+
+function bookPreview(book) {
+  const details = document.createElement('details');
+  details.className = 'chat-book';
+  const summary = document.createElement('summary');
+  summary.textContent = book.title;
+  const info = document.createElement('p');
+  info.className = 'meta';
+  info.textContent = book.subject + ' · ' + book.chapters.length + (book.chapters.length === 1 ? ' capítulo' : ' capítulos');
+  details.append(summary,info);
+  if (book.introduction) {
+    const intro = document.createElement('p');
+    intro.className = 'reading';
+    intro.textContent = book.introduction;
+    details.append(intro);
+  }
+  for (const chapter of book.chapters) {
+    const section = document.createElement('details');
+    const heading = document.createElement('summary');
+    const text = document.createElement('p');
+    heading.textContent = chapter.title;
+    text.className = 'reading';
+    text.textContent = chapter.body;
+    section.append(heading,text);
+    details.append(section);
+  }
+  return details;
 }
 
 export function mountCommunity(root, client, userId) {
@@ -48,6 +77,7 @@ export function mountCommunity(root, client, userId) {
   function draw(rows, counts, jump) {
     const previous = feed.scrollHeight;
     const nearBottom = previous - feed.scrollTop - feed.clientHeight < 45;
+    const openBooks = new Set([...feed.querySelectorAll('details[open][data-section]')].map(section => section.dataset.section));
     feed.replaceChildren();
     if (!rows.length) {
       const empty = document.createElement('p');
@@ -76,6 +106,14 @@ export function mountCommunity(root, client, userId) {
         image.alt = 'Foto enviada por ' + title.textContent;
         image.loading = 'lazy';
         article.append(image);
+      }
+      if (row.book) {
+        const book = bookPreview(row.book);
+        [book,...book.querySelectorAll('details')].forEach((section,index) => {
+          section.dataset.section = row.id + '-' + index;
+          section.open = openBooks.has(section.dataset.section);
+        });
+        article.append(book);
       }
       const actions = document.createElement('div');
       actions.className = 'actions chat-reactions';
@@ -109,7 +147,7 @@ export function mountCommunity(root, client, userId) {
     busy = true;
     try {
       if (firstLoad || direction === 'older') {
-        let query = client.from('community_messages').select('id,user_id,created_at,body,image,flight_profiles!community_messages_user_id_fkey(username)').order('id',{ascending:false}).limit(30);
+        let query = client.from('community_messages').select(messageFields).order('id',{ascending:false}).limit(30);
         if (direction === 'older') query = query.lt('id',oldest);
         const page = check(await query);
         if (page.length) oldest = page.at(-1).id;
@@ -118,7 +156,7 @@ export function mountCommunity(root, client, userId) {
         firstLoad = false;
         history.hidden = page.length < 30;
       } else {
-        const query = client.from('community_messages').select('id,user_id,created_at,body,image,flight_profiles!community_messages_user_id_fkey(username)').order('id').limit(30);
+        const query = client.from('community_messages').select(messageFields).order('id').limit(30);
         const page = check(await (newest ? query.gt('id',newest) : query));
         if (page.length) newest = page.at(-1).id;
         if (!oldest && page.length) oldest = page[0].id;
