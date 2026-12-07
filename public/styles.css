@@ -302,3 +302,18 @@ main{position:relative;isolation:isolate}
 .code-folder{margin:3px 0;padding:4px 0 4px 10px;border:0;border-left:1px solid #3a344e;border-radius:0}
 .code-folder summary{font-size:.86rem;color:#c6b7e4}
 .code-folder .code-item{margin-top:2px}
+.repo-field{display:grid;gap:6px;min-width:0}
+.repo-field p{overflow-wrap:anywhere;margin:0}
+.repo-field>button{justify-self:start}
+.repo-manual{margin:0;padding:7px;border-radius:7px}
+.repo-manual summary{font-size:.8rem;color:var(--muted)}
+.repo-manual label{margin-top:7px}
+.repo-dialog{width:min(645px,calc(100% - 24px))}
+.repo-picker-toolbar{display:flex;gap:8px;margin-bottom:10px}
+.repo-picker-toolbar input{flex:1;min-width:0}
+.repo-results{display:grid;gap:6px;max-height:42dvh;overflow:auto}
+.repo-choice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;text-align:left;padding:10px;background:#25233a;border:1px solid var(--border);border-radius:9px;color:var(--ink);overflow-wrap:anywhere}
+.repo-choice:hover,.repo-choice:focus-visible{border-color:var(--purple);background:#34284d}
+.repo-choice .meta{grid-column:1}
+.repo-choice .badge{grid-column:2;grid-row:1/3;align-self:center}
+.repo-authorization{margin:12px 0 0}

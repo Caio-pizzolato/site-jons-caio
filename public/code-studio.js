@@ -5,6 +5,32 @@ const repoPattern = /^[a-z0-9-]+\/[a-z0-9_.-]+$/i;
 const fileFields = 'id,room_id,name,content,revision,updated_at';
 const utf8 = new TextEncoder();
 
+export function normalizeRepository(input) {
+  const value = input.trim();
+  if (!value) return '';
+  let name = value;
+  if (/^https:\/\//i.test(value)) {
+    const url = new URL(value);
+    if (url.hostname !== 'github.com' || url.username || url.password || url.port) throw Error('Cole o link do repositório no GitHub.');
+    name = url.pathname.replace(/^\/+|\/+$/g,'');
+  }
+  name = name.replace(/\.git$/i,'');
+  if (!repoPattern.test(name) || ['.','..'].includes(name.split('/')[1])) {
+    throw Error('Escolha um repositório na lista ou cole o link da página dele no GitHub.');
+  }
+  return name;
+}
+
+function repoField({mode,empty}) {
+  return `<div class="repo-field">
+    <p class="meta" data-repo-value>${empty}</p>
+    <button type="button" class="button" data-pick-repo="${mode}">Escolher repositório</button>
+    <details class="repo-manual"><summary>Colar um link manualmente</summary>
+      <label>Link do repositório<input name="repo" placeholder="https://github.com/…" maxlength="240"></label>
+    </details>
+  </div>`;
+}
+
 export async function githubFile(repo,path,ref) {
   if (!repoPattern.test(repo)) throw Error('Informe o repositório no formato dono/nome.');
   const segments = path.split('/');
@@ -34,12 +60,12 @@ export function mountCode(root,client,userId) {
       </details>
       <h2>Projetos</h2><div id="room-list"></div>
         <details class="study-details"><summary>Criar projeto</summary>
-          <form id="room-create"><label>Nome<input name="title" required maxlength="100"></label><label>Repositório GitHub<input name="repo" placeholder="dono/repositório" maxlength="120"></label><button class="button primary" type="submit">Criar projeto</button></form>
+          <form id="room-create"><label>Nome<input name="title" required maxlength="100"></label>${repoField({mode:'write',empty:'Sem repositório vinculado. Opcional.'})}<button class="button primary" type="submit">Criar projeto</button></form>
         </details>
         <div id="room-tools" hidden><h2>Arquivos</h2><div id="file-list"></div>
           <details class="study-details"><summary>Novo arquivo</summary><form id="file-create"><label>Nome<input name="name" required maxlength="120" placeholder="index.js"></label><button class="button" type="submit">Adicionar arquivo</button></form></details>
-          <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import"><label>Repositório<input name="repo" required maxlength="120" placeholder="dono/repositório"></label><label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
-          <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form"><label>Repositório<input name="repo" placeholder="dono/repositório" maxlength="120"></label><label id="github-repo-picker" hidden>Selecionar repositório autorizado<select id="github-repos"><option value="">Selecione um repositório</option></select></label><button class="button" type="submit">Salvar vínculo</button></form></details>
+          <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import">${repoField({mode:'read',empty:'Escolha de onde importar o arquivo.'})}<label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
+          <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form">${repoField({mode:'write',empty:'Sem repositório vinculado.'})}<button class="button" type="submit">Salvar vínculo</button></form></details>
           <details class="study-details" id="invite-tools" hidden><summary>Convidar colega</summary><form id="room-invite"><label>Nome de usuário<input name="username" required maxlength="24"></label><button class="button" type="submit">Convidar</button></form><button class="button" id="room-delete" type="button">Excluir projeto</button></details>
         </div>
       </aside>
@@ -61,6 +87,21 @@ export function mountCode(root,client,userId) {
         <p id="code-empty" class="empty">Abra um arquivo ou crie um projeto para começar.</p><p class="status" role="status"></p>
       </div>
     </section>
+    <dialog class="repo-dialog" aria-labelledby="repo-picker-title">
+      <div class="dialog-header"><h2 id="repo-picker-title">Escolher repositório</h2><button class="button close" type="button" aria-label="Fechar seletor">×</button></div>
+      <p class="meta" id="repo-picker-description"></p>
+      <div class="repo-picker-toolbar">
+        <input type="search" id="repo-query" placeholder="Buscar pelo nome" aria-label="Buscar repositório pelo nome">
+        <button type="button" class="button" id="repo-refresh">Atualizar lista</button>
+      </div>
+      <div class="repo-results" id="repo-results" aria-label="Repositórios autorizados"></div>
+      <p class="meta" id="repo-picker-status" role="status"></p>
+      <div class="actions">
+        <button type="button" class="button" id="repo-picker-connect">Conectar GitHub</button>
+        <a class="button" href="https://github.com/apps/estudio-pessoal-publicador/installations/new" target="_blank" rel="noopener noreferrer">Autorizar mais repositórios</a>
+        <button type="button" class="button" id="repo-picker-clear">Limpar escolha</button>
+      </div>
+    </dialog>
     <dialog class="publish-dialog" aria-labelledby="publish-title">
       <div class="dialog-header"><h2 id="publish-title">Publicar no GitHub</h2><button class="button close" type="button" aria-label="Fechar publicação">×</button></div>
       <form id="publish-form">
@@ -221,15 +262,14 @@ export function mountCode(root,client,userId) {
     const repoLink = find('#repo-link');
     repoLink.hidden = !item.repo;
     if (item.repo) repoLink.href = 'https://github.com/' + item.repo;
-    find('#repo-import').elements.repo.value = item.repo;
-    find('#repo-link-form').elements.repo.value = item.repo;
+    setRepository(find('#repo-import'),item.repo);
+    setRepository(find('#repo-link-form'),item.repo);
     find('#code-publish').hidden = item.owner_id !== userId || !item.repo;
   }
 
   wireForm(find('#repo-link-form'),status,async data => {
     const target = room;
-    const repo = data.get('repo').trim();
-    if (repo && !repoPattern.test(repo)) throw Error('Informe o repositório no formato dono/nome.');
+    const repo = normalizeRepository(data.get('repo'));
     const updated = checked(await client.from('code_rooms').update({repo}).eq('id',target.id).select('id,owner_id,title,repo').single());
     if (room?.id !== target.id) return;
     room = updated;
@@ -246,10 +286,11 @@ export function mountCode(root,client,userId) {
 
   wireForm(find('#room-create'),status,async data => {
     const title = data.get('title').trim();
-    const repo = data.get('repo').trim();
-    if (!title || (repo && !repoPattern.test(repo))) throw Error('Informe um nome e, se quiser, um repositório no formato dono/nome.');
+    const repo = normalizeRepository(data.get('repo'));
+    if (!title) throw Error('Informe um nome para o projeto.');
     const item = checked(await client.from('code_rooms').insert({title,repo}).select('id,owner_id,title,repo').single());
     find('#room-create').reset();
+    setRepository(find('#room-create'),'');
     await roomList();
     await openRoom(item);
   });
@@ -262,7 +303,7 @@ export function mountCode(root,client,userId) {
 
   wireForm(find('#repo-import'),status,async data => {
     const roomId = room.id;
-    const repo = data.get('repo').trim(), path = data.get('path').trim(), ref = data.get('ref').trim();
+    const repo = normalizeRepository(data.get('repo')), path = data.get('path').trim(), ref = data.get('ref').trim();
     const file = githubConnected ? await requestGitHub('/api/github-connect',{action:'import',repo,path,ref}) : await githubFile(repo,path,ref);
     await addFile(roomId,file.name,file.content);
     status.textContent = 'Arquivo importado para o projeto.';
@@ -341,37 +382,112 @@ export function mountCode(root,client,userId) {
   const githubLabel = find('#github-account-state');
   const connect = find('#github-connect');
   const disconnect = find('#github-disconnect');
-  const picker = find('#github-repo-picker');
-  const repositories = find('#github-repos');
+  const repoDialog = find('.repo-dialog');
+  const repoQuery = find('#repo-query');
+  const repoResults = find('#repo-results');
+  const repoMessage = find('#repo-picker-status');
+  const repoConnect = find('#repo-picker-connect');
+  const repoRefresh = find('#repo-refresh');
   const oauthResult = new URL(location.href).searchParams.get('github');
+  let targetForm, repoMode, repoChoices = [], pickerRequest = 0;
+
+  function setRepository(form,value) {
+    form.elements.repo.value = value;
+    form.querySelector('[data-repo-value]').textContent = value || 'Nenhum repositório escolhido.';
+  }
+
+  function displayRepositories() {
+    const query = repoQuery.value.trim().toLowerCase();
+    repoResults.replaceChildren();
+    const matches = repoChoices.filter(repo =>
+      (repoMode !== 'write' || repo.push) && repo.name.toLowerCase().includes(query));
+    if (!matches.length) {
+      repoMessage.textContent = query ? 'Nenhum repositório corresponde à busca.' : 'Nenhum repositório disponível. Autorize os repositórios que quer usar no GitHub e atualize a lista.';
+      return;
+    }
+    repoMessage.textContent = matches.length + (matches.length === 1 ? ' repositório' : ' repositórios');
+    for (const repo of matches) {
+      const [owner,name] = repo.name.split('/');
+      const button = labelButton('','', 'repo-choice');
+      button.append(dom('strong','',name),dom('span','meta',owner + ' · ' + (repo.private?'Privado':'Público')),
+        dom('span','badge',repo.push?'Publicação':'Leitura'));
+      button.onclick = () => {
+        setRepository(targetForm,repo.name);
+        repoDialog.close();
+      };
+      repoResults.append(button);
+    }
+  }
 
   async function updateGitHub() {
     const account = await requestGitHub('/api/github-connect',{action:'status'});
-    if (disposed) return;
+    if (disposed) return false;
     githubConnected = account.connected;
     connect.hidden = githubConnected;
     disconnect.hidden = !githubConnected;
-    picker.hidden = !githubConnected;
     githubLabel.textContent = githubConnected ? 'Conectado como ' + account.login : 'Conecte sua conta para usar seus repositórios.';
-    if (!githubConnected) return;
-    const {repositories:choices} = await requestGitHub('/api/github-connect',{action:'repositories'});
-    const writable = choices.filter(repo => repo.push);
-    repositories.replaceChildren(new Option('Selecione um repositório',''));
-    writable.forEach(repo => repositories.add(new Option(repo.name + (repo.private ? ' · privado' : ''),repo.name)));
-    if (!writable.length) githubLabel.textContent += ' · autorize pelo menos um repositório no GitHub.';
+    if (!githubConnected) repoChoices = [];
+    return githubConnected;
   }
 
-  repositories.onchange = () => {
-    if (repositories.value) find('#repo-link-form').elements.repo.value = repositories.value;
-  };
-  connect.onclick = async () => {
-    connect.disabled = true;
+  async function loadChoices() {
+    const request = ++pickerRequest;
+    repoRefresh.disabled = true;
+    repoResults.replaceChildren();
+    repoMessage.textContent = 'Buscando repositórios no GitHub…';
+    try {
+      const connected = await updateGitHub();
+      if (request !== pickerRequest || disposed) return;
+      repoConnect.hidden = connected;
+      repoQuery.disabled = !connected;
+      if (!connected) {
+        repoMessage.textContent = 'Conecte sua conta do GitHub para ver seus repositórios.';
+        return;
+      }
+      const {repositories} = await requestGitHub('/api/github-connect',{action:'repositories'});
+      if (request !== pickerRequest || disposed) return;
+      repoChoices = repositories;
+      displayRepositories();
+    } catch (error) {
+      if (request === pickerRequest) repoMessage.textContent = error.message;
+    } finally {
+      if (request === pickerRequest) repoRefresh.disabled = false;
+    }
+  }
+
+  async function connectAccount(button,target) {
+    button.disabled = true;
     try {
       const result = await requestGitHub('/api/github-connect',{action:'start'});
       location.assign(result.url);
-    } catch (error) { githubLabel.textContent = error.message; }
-    finally { connect.disabled = false; }
-  };
+    } catch (error) { target.textContent = error.message; }
+    finally { button.disabled = false; }
+  }
+
+  for (const button of root.querySelectorAll('[data-pick-repo]')) {
+    const form = button.closest('form');
+    form.elements.repo.oninput = () => {
+      form.querySelector('[data-repo-value]').textContent = form.elements.repo.value || 'Nenhum repositório escolhido.';
+    };
+    button.onclick = () => {
+      targetForm = form;
+      repoMode = button.dataset.pickRepo;
+      repoQuery.value = '';
+      repoQuery.disabled = true;
+      find('#repo-picker-description').textContent = repoMode === 'write' ?
+        'Selecione onde você quer abrir pull requests.' : 'Selecione de onde você quer importar um arquivo.';
+      repoDialog.showModal();
+      void loadChoices();
+    };
+  }
+
+  repoDialog.querySelector('.close').onclick = () => repoDialog.close();
+  repoDialog.addEventListener('close',() => { pickerRequest++; });
+  repoQuery.oninput = displayRepositories;
+  repoRefresh.onclick = loadChoices;
+  repoConnect.onclick = () => connectAccount(repoConnect,repoMessage);
+  find('#repo-picker-clear').onclick = () => { setRepository(targetForm,''); repoDialog.close(); };
+  connect.onclick = () => connectAccount(connect,githubLabel);
   disconnect.onclick = async () => {
     disconnect.disabled = true;
     try { await requestGitHub('/api/github-connect',{action:'disconnect'}); await updateGitHub(); }
