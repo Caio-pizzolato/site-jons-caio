@@ -81,12 +81,15 @@ export function mountCode(root,client,userId,addToBook) {
           <div class="actions code-actions">
             <button class="button primary" id="code-run" type="button">Executar</button>
             <button class="button" id="code-check" type="button">Verificar código</button>
+            <button class="button" id="code-undo" type="button" title="Desfazer (Ctrl+Z)" disabled>Desfazer</button>
+            <button class="button" id="code-redo" type="button" title="Refazer (Ctrl+Y ou Ctrl+Shift+Z)" disabled>Refazer</button>
             <button class="button" id="code-save" type="button">Salvar</button>
             <button class="button" id="code-format" type="button">Formatar</button>
             <button class="button" id="code-problems" type="button">Problemas</button>
             <button class="button" id="code-search" type="button">Buscar</button>
             <button class="button" id="code-wrap" type="button" aria-pressed="false">Quebrar linhas</button>
             <button class="button" id="code-copy" type="button">Copiar</button>
+            <button class="button" id="code-paste" type="button" title="Colar (Ctrl+V)">Colar</button>
             <button class="button" id="code-to-book" type="button">Adicionar ao livro</button>
             <button class="button" id="code-download" type="button">Baixar</button>
             <button class="button primary" id="code-publish" type="button" hidden>Publicar no GitHub</button>
@@ -164,6 +167,9 @@ export function mountCode(root,client,userId,addToBook) {
     editor = createEditor(surface,{
       change:onEdit,
       save:() => live?.flush(),
+      undo:() => live?.undo(),
+      redo:() => live?.redo(),
+      projectPaths:() => files.map(file => file.name),
       renameFile:name => { if (current) openRename(current.name,current.id,name); },
       position:(line,column) => { find('#code-position').textContent = 'Ln ' + line + ', Col ' + column; }
     });
@@ -388,13 +394,13 @@ export function mountCode(root,client,userId,addToBook) {
     explorer();
   }
 
-  function onEdit(value) {
+  function onEdit(value,options) {
     if (!live) return;
     const size = utf8.encode(value).length;
     if (size > 100000 && size >= utf8.encode(live.value()).length) {
       editor.set(live.value());
       report(Error('O arquivo atingiu o limite de 100 KB.'));
-    } else live.edit(value);
+    } else live.edit(value,options);
   }
 
   function showFilePath(path) {
@@ -402,11 +408,17 @@ export function mountCode(root,client,userId,addToBook) {
     find('#code-meta').textContent = path.split('/').join(' / ');
   }
 
+  function showHistory(canUndo,canRedo) {
+    find('#code-undo').disabled = !canUndo;
+    find('#code-redo').disabled = !canRedo;
+  }
+
   async function openFile(item) {
     if (current?.id === item.id && live) return;
     live?.close();
     live = undefined;
     current = undefined;
+    showHistory(false,false);
     editor?.hide();
     find('#editor-tools').hidden = true;
     find('#code-empty').hidden = false;
@@ -419,6 +431,7 @@ export function mountCode(root,client,userId,addToBook) {
     const connection = await openLiveFile(client,file,userId,{
       getSelection:() => isOpen() ? editor.selection() : null,
       onRemote:(value,caret) => { if (isOpen()) editor.set(value,caret); },
+      onHistory:(canUndo,canRedo) => { if (isOpen()) showHistory(canUndo,canRedo); },
       onStatus:message => { if (isOpen()) status.textContent = message; }
     });
     if (!isOpen()) { connection.close(); return; }
@@ -639,6 +652,10 @@ export function mountCode(root,client,userId,addToBook) {
     finally { polling = false; }
   },2000);
 
+  for (const action of ['undo','redo']) find('#code-'+action).onclick = () => {
+    live?.[action]();
+    editor?.focus();
+  };
   find('#code-save').onclick = () => live?.flush();
   find('#code-search').onclick = () => editor.search();
   find('#code-problems').onclick = () => editor.problems();
@@ -646,6 +663,19 @@ export function mountCode(root,client,userId,addToBook) {
   find('#code-format').onclick = async () => {
     try { status.textContent = await editor.format(); }
     catch (error) { report(error); }
+  };
+  find('#code-paste').onclick = async () => {
+    const connection = live;
+    if (!connection) return;
+    try {
+      const value = await navigator.clipboard.readText();
+      if (live === connection) editor.paste(value);
+    } catch {
+      if (live === connection) {
+        editor.focus();
+        status.textContent = 'Para colar, use Ctrl+V ou ⌘V no editor.';
+      }
+    }
   };
   find('#code-copy').onclick = async () => {
     try { await navigator.clipboard.writeText(editor.read()); status.textContent = 'Código copiado.'; }

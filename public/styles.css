@@ -454,3 +454,10 @@ body.code-full>.sidebar,.code-full main>.top{display:none}
 .file-explorer .code-folder>summary{padding-right:89px}
 .code-rename-dialog #code-rename-path{margin:0;overflow-wrap:anywhere}
 .code-rename-dialog #code-rename-status:empty{display:none}
+
+.code-mirror .cm-tooltip-autocomplete{max-width:min(420px,calc(100vw - 18px));border:1px solid #4d4265;border-radius:7px;background:#231e33;box-shadow:0 6px 18px #0b081a66}
+.code-mirror .cm-tooltip-autocomplete>ul{max-height:230px;scrollbar-width:thin;max-width:100%}
+.code-mirror .cm-tooltip-autocomplete>ul>li{padding:4px 8px;font-size:.82rem}
+.code-mirror .cm-tooltip-autocomplete li[aria-selected=true]{background:#493670;color:#f8f3ff}
+.code-mirror .cm-completionDetail{color:#c6b9dc;font-size:.74rem}
+.code-mirror .cm-completionMatchedText{text-decoration:none;font-weight:800;color:#e0d1ff}

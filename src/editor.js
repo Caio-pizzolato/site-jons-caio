@@ -1,5 +1,7 @@
 import { EditorView, basicSetup } from 'codemirror';
-import { Annotation, Compartment, EditorState, StateEffect, Transaction } from '@codemirror/state';
+import { acceptCompletion, autocompletion } from '@codemirror/autocomplete';
+import { workspaceCompletion } from './workspace-completion.js';
+import { Annotation, Compartment, EditorState, Prec, StateEffect, Transaction } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { ensureSyntaxTree, indentRange, indentUnit } from '@codemirror/language';
@@ -108,6 +110,8 @@ export function createEditor(parent, callbacks) {
   const editable = new Compartment();
   let extension = '';
   let filename = '';
+  let path = '';
+  const completion = workspaceCompletion(() => ({path,extension}),() => callbacks.projectPaths?.() || []);
   let wrap = false;
   let spaces = 2;
   let documentVersion = 0;
@@ -131,7 +135,8 @@ export function createEditor(parent, callbacks) {
     });
   }
 
-  function setFilename(path) {
+  function setFilename(nextPath) {
+    path = nextPath;
     documentVersion++;
     workspaceProblems = [];
     filename = path.split('/').at(-1);
@@ -164,6 +169,10 @@ export function createEditor(parent, callbacks) {
     read:() => view.state.doc.toString(),
     selection:() => [view.state.selection.main.anchor,view.state.selection.main.head],
     focus:() => view.focus(),
+    paste(value) {
+      view.dispatch(view.state.replaceSelection(value),{userEvent:'input.paste',scrollIntoView:true});
+      view.focus();
+    },
     search:() => openSearchPanel(view),
     problems:() => openLintPanel(view),
     setWorkspaceProblems(issues) {
@@ -203,13 +212,22 @@ export function createEditor(parent, callbacks) {
 
   function baseExtensions() {
     return [
-      basicSetup,oneDark,EditorState.phrases.of(phrases),language.of(modes[extension]?.[1]() || []),
+      basicSetup,oneDark,EditorState.phrases.of(phrases),
+      autocompletion({activateOnTypingDelay:120,interactionDelay:0,maxRenderedOptions:8}),
+      EditorState.languageData.of(() => [{autocomplete:completion}]),language.of(modes[extension]?.[1]() || []),
       wrapping.of(wrap ? EditorView.lineWrapping : []),indentation.of(indentUnit.of(' '.repeat(spaces))),
       editable.of(EditorState.readOnly.of(false)),search({top:true}),lintGutter(),
       linter(view => [...validate(view,extension,filename,callbacks.renameFile),...workspaceProblems],{
         delay:320,needsRefresh:update => update.transactions.some(transaction =>
           transaction.effects.some(effect => effect.is(refreshDiagnostics)))
       }),
+      Prec.highest(keymap.of([
+        {key:'Tab',run:acceptCompletion},
+        {key:'Enter',run:acceptCompletion},
+        {key:'Mod-z',run:() => { callbacks.undo(); return true; }},
+        {key:'Mod-Shift-z',run:() => { callbacks.redo(); return true; }},
+        {key:'Mod-y',run:() => { callbacks.redo(); return true; }}
+      ])),
       keymap.of([
         {key:'Mod-s',run:() => { callbacks.save(); return true; }},
         {key:'Mod-f',run:openSearchPanel},
@@ -221,7 +239,10 @@ export function createEditor(parent, callbacks) {
         if (update.docChanged) {
           documentVersion++;
           workspaceProblems = [];
-          if (!update.transactions.some(transaction => transaction.annotation(remote))) callbacks.change(update.state.doc.toString());
+          if (!update.transactions.some(transaction => transaction.annotation(remote))) {
+            const separateUndo = update.transactions.some(transaction => transaction.isUserEvent('input.paste'));
+            callbacks.change(update.state.doc.toString(),{separateUndo});
+          }
         }
         if (update.docChanged || update.selectionSet) {
           const position = update.state.selection.main.head;

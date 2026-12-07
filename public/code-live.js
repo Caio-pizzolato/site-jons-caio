@@ -63,7 +63,7 @@ export async function readWorkspaceFiles(client,roomId,active) {
   return result;
 }
 
-export async function openLiveFile(client,file,userId,{onRemote,onStatus,getSelection}) {
+export async function openLiveFile(client,file,userId,{onRemote,onStatus,getSelection,onHistory = () => {}}) {
   const Y=await yjs();
   const seedDoc=new Y.Doc();
   seedDoc.getText('code').insert(0,file.content);
@@ -73,6 +73,7 @@ export async function openLiveFile(client,file,userId,{onRemote,onStatus,getSele
   const seed=checked(await client.rpc('open_live_file',{file:file.id,initial}));
   const doc=new Y.Doc();
   const text=doc.getText('code');
+  const history=new Y.UndoManager(text,{trackedOrigins:new Set(['local'])});
   Y.applyUpdate(doc,fromBase64(seed),'remote');
   let seq=0, channel, subscribed=false, disposed=false, saving=false, pulling=false, timer;
   const storageKey='estudio-live-'+userId+'-'+file.id;
@@ -92,18 +93,30 @@ export async function openLiveFile(client,file,userId,{onRemote,onStatus,getSele
     }
   }
 
-  function syncRow(payload) {
-    if (typeof payload !== 'string' || payload.length > 180000) return;
+  function displayChange(apply) {
     const before=text.toString();
     const selection=getSelection();
     const anchors=selection?.map(index => Y.createRelativePositionFromTypeIndex(text,index));
-    Y.applyUpdate(doc,fromBase64(payload),'remote');
+    apply();
     const after=text.toString();
     if (before!==after && !disposed) {
       const cursor=anchors?.map(anchor => Y.createAbsolutePositionFromRelativePosition(anchor,doc)?.index);
       onRemote(after,cursor);
     }
   }
+
+  function syncRow(payload) {
+    if (typeof payload !== 'string' || payload.length > 180000) return;
+    displayChange(() => Y.applyUpdate(doc,fromBase64(payload),'remote'));
+  }
+
+  function historyChanged() {
+    if (!disposed) onHistory(history.canUndo(),history.canRedo());
+  }
+
+  history.on('stack-item-added',historyChanged);
+  history.on('stack-item-popped',historyChanged);
+  history.on('stack-cleared',historyChanged);
 
   async function pull(paint=true) {
     if (disposed || pulling) return;
@@ -146,7 +159,7 @@ export async function openLiveFile(client,file,userId,{onRemote,onStatus,getSele
   }
 
   doc.on('update',(update,origin) => {
-    if (origin!=='local') return;
+    if (origin!=='local' && origin!==history) return;
     const last=pending.at(-1);
     if (last && !last.sealed) {
       const merged=toBase64(Y.mergeUpdates([fromBase64(last.payload),update]));
@@ -182,19 +195,27 @@ export async function openLiveFile(client,file,userId,{onRemote,onStatus,getSele
   let compositionAnchor;
   return {
     value:() => text.toString(),
+    undo() {
+      if (!disposed && history.canUndo()) displayChange(() => history.undo());
+    },
+    redo() {
+      if (!disposed && history.canRedo()) displayChange(() => history.redo());
+    },
     beginComposition(start,end) {
       compositionAnchor = {
         start:Y.createRelativePositionFromTypeIndex(text,start),
         end:Y.createRelativePositionFromTypeIndex(text,end)
       };
     },
-    edit(value) {
+    edit(value,{separateUndo = false} = {}) {
       const change=textChange(text.toString(),value);
       if (!change.remove && !change.insert) return;
+      if (separateUndo) history.stopCapturing();
       doc.transact(() => {
         if (change.remove) text.delete(change.start,change.remove);
         if (change.insert) text.insert(change.start,change.insert);
       },'local');
+      if (separateUndo) history.stopCapturing();
     },
     endComposition(value) {
       if (!compositionAnchor || !value) return;
@@ -214,6 +235,7 @@ export async function openLiveFile(client,file,userId,{onRemote,onStatus,getSele
       clearTimeout(timer);
       void client.removeChannel(channel);
       void flush();
+      history.destroy();
       doc.destroy();
     }
   };

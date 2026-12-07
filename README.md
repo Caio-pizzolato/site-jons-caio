@@ -21,7 +21,7 @@ Contas com perfil completo podem conversar, enviar fotos de até 512 KB e reagir
 
 O painel de estudos tem agenda, cartões de revisão e timer de foco. A biblioteca permite etiquetar e favoritar os materiais e filtrar por etiqueta, tipo e área.
 
-O Estúdio de código tem projetos privados, árvore de arquivos, convites por nome de usuário e colaboração no mesmo arquivo via Yjs e Supabase Realtime. O editor oferece realce de sintaxe, busca e substituição, autocompletar, formatação, dobramento, seleção múltipla, cópia, download e diagnósticos de sintaxe. Para salvar, pressione Ctrl+S. Para buscar, pressione Ctrl+F.
+O Estúdio de código tem projetos privados, árvore de arquivos, convites por nome de usuário e colaboração no mesmo arquivo via Yjs e Supabase Realtime. O editor oferece realce de sintaxe, busca e substituição, autocompletar, formatação, dobramento, seleção múltipla, cópia, download e diagnósticos de sintaxe. Para salvar, pressione Ctrl+S. Para buscar, pressione Ctrl+F. Use Ctrl+V para colar, Ctrl+Z para desfazer suas alterações e Ctrl+Y ou Ctrl+Shift+Z para refazer. Pressione Ctrl+Espaço para abrir as sugestões e Tab ou Enter para aceitar. O editor sugere nomes do arquivo, membros conhecidos, trechos comuns e caminhos de importação em JavaScript e TypeScript.
 
 A importação lê arquivos de texto públicos de até 100 KB. Uma conta GitHub vinculada também pode importar de seus repositórios privados autorizados. A publicação pelo editor prepara um arquivo por pull request. Revise a comparação antes de criar a branch. O merge e as regras de proteção continuam no GitHub. Se o repositório estiver conectado à Vercel, o merge na branch de produção dispara o deploy conforme as configurações do projeto.
 
