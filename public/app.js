@@ -383,7 +383,7 @@ const area = (name, label, value = '', extra = '') => '<label>' + label + '<text
 
 function editor(item = {}) {
   if (!canWrite()) { account(); return; }
-  open(item.id ? 'Editar material' : 'Novo material', '<form id="editor"><label>Tipo<select name="type" ' + (item.id ? 'disabled' : '') + '>' + Object.entries(kinds).map(([key,[label]]) => '<option value="' + key + '"' + (item.type === key ? ' selected' : '') + '>' + label + '</option>').join('') + '</select></label>' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + input('tags','Etiquetas separadas por vírgula',(item.tags || []).join(', '),'maxlength="240"') + '<label class="option"><input type="checkbox" name="favorite"' + (item.favorite ? ' checked' : '') + '> Marcar como favorito</label>' + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">Salvar material</button><p class="meta" role="status"></p></form>');
+  open(item.id ? (item.type === 'livro' ? 'Editar livro' : 'Editar material') : 'Novo livro', '<form id="editor"><input name="type" type="hidden" value="' + safe(item.type || 'livro') + '">' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + input('tags','Etiquetas separadas por vírgula',(item.tags || []).join(', '),'maxlength="240"') + '<label class="option"><input type="checkbox" name="favorite"' + (item.favorite ? ' checked' : '') + '> Marcar como favorito</label>' + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">' + ((item.type || 'livro') === 'livro' ? 'Salvar livro' : 'Salvar material') + '</button><p class="meta" role="status"></p></form>');
   const form = $('#editor');
   const fields = $('#fields');
   const type = form.elements.type;
@@ -397,7 +397,6 @@ function editor(item = {}) {
     if (kind === 'arquivo') fields.innerHTML += '<label>' + (item.filename ? 'Substituir ' + safe(item.filename) : 'Arquivo') + ' (até 1 MB)<input name="file" type="file" ' + (item.filename ? '' : 'required') + '></label>';
     if (kind === 'livro') readChapters = editBookChapters(fields,item.chapters,notify);
   }
-  type.onchange = drawFields;
   drawFields();
   form.onsubmit = event => runForm(event, async () => {
     const data = new FormData(form);
@@ -412,7 +411,7 @@ function editor(item = {}) {
       if (record.options.some(value => !value) || !record.explanation) throw Error('Preencha as alternativas e a explicação.');
     }
     if (record.type === 'livro') {
-      record.chapters = readChapters();
+      record.chapters = await readChapters();
       if (new TextEncoder().encode(JSON.stringify(record)).length > 1500000) {
         throw Error('Este livro está muito grande. Divida o conteúdo ou use links para materiais maiores.');
       }
@@ -602,7 +601,7 @@ function account(signingUp = false) {
 
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
 $('#account').onclick = () => account();
-$('#add').onclick = () => editor();
+$('#add').onclick = () => editor({type:'livro'});
 window.addEventListener('hashchange', () => { if (location.hash !== '#conteudo') render(); });
 render();
 if (configured) {

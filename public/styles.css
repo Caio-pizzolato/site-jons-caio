@@ -382,3 +382,12 @@ body.workspace-full{height:100dvh;overflow:hidden;grid-template-columns:210px mi
 .book-deck .actions{align-items:center;justify-content:space-between}
 .book-checklist{padding-left:0;list-style:none}
 .book-checklist .option{display:flex}
+
+.file-explorer .code-folder>summary{padding-right:68px}
+.folder-actions{position:absolute;right:2px;top:2px;display:flex;gap:2px}
+.folder-actions .folder-add{position:static;padding:3px 5px;font-size:.72rem}
+.workspace-terminal{padding:10px;margin-top:8px;border:1px solid #3a344e;border-radius:8px;background:#191625;color:#eee7f5}
+.workspace-terminal pre{min-height:7rem;max-height:20rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#11101a;padding:10px;margin:8px 0;border-radius:6px;font-family:ui-monospace,Consolas,monospace}
+.workspace-terminal form{display:flex;gap:8px;align-items:end}
+.workspace-terminal form label{flex:1;min-width:0}
+.workspace-terminal input,.workspace-terminal textarea{font-family:ui-monospace,Consolas,monospace}

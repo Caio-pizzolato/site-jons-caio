@@ -2,6 +2,8 @@ import { dom, labelButton } from './tool-ui.js';
 
 const types = {
   note: 'Anotação',
+  summary: 'Resumo',
+  attachment: 'Arquivo',
   code: 'Código',
   github: 'GitHub',
   slide: 'Slide',
@@ -11,6 +13,8 @@ const types = {
 };
 const fields = {
   note: [['body','Anotação']],
+  summary: [['body','Resumo']],
+  attachment: [['body','Descrição do arquivo (opcional)']],
   code: [['language','Linguagem ou extensão'],['body','Código']],
   github: [['url','URL do repositório, pasta ou arquivo'],['body','Contexto (opcional)']],
   slide: [['body','Conteúdo do slide'],['answer','Notas do apresentador (opcional)']],
@@ -98,11 +102,26 @@ export function editBookChapters(root, chapters, notify) {
         container.append(wrapper);
         return [key,input];
       });
+      let upload;
+      if (block.type === 'attachment') {
+        const label = dom('label','',block.filename ? 'Substituir '+block.filename : 'Escolher arquivo');
+        upload = dom('input');
+        upload.type = 'file';
+        upload.required = !block.filename;
+        label.append(upload);
+        container.append(label);
+      }
       container.append(orderActions(container,'bloco',() => container.remove()));
-      container.readBlock = () => {
+      container.readBlock = async () => {
         const values = Object.fromEntries(inputs.map(([key,input]) => [key,key === 'body' && block.type === 'code' ? input.value : input.value.trim()]));
         if (block.source) values.source = block.source;
-        if (Object.hasOwn(values,'url')) {
+        if (upload) {
+          const file = upload.files?.[0];
+          if (!file && typeof block.data !== 'string') throw Error('Escolha um arquivo para anexar.');
+          if (file?.size > 1048576) throw Error('Cada anexo pode ter até 1 MB.');
+          values.filename = file?.name || block.filename;
+          values.data = file ? await encodeFile(file) : block.data;
+        } else if (Object.hasOwn(values,'url')) {
           const url = bookLink(values.url,block.type === 'github');
           if (!url) throw Error(block.type === 'github' ? 'Informe uma URL HTTPS de um repositório do GitHub.' : 'Informe uma URL HTTPS para o material.');
           values.url = url;
@@ -116,14 +135,33 @@ export function editBookChapters(root, chapters, notify) {
     }
 
     for (const block of chapter.blocks || []) addBlock(block);
-    group.readChapter = () => {
-      const result = {title:title.input.value.trim(),body:body.input.value.trim(),blocks:[...blocks.children].map(element => element.readBlock())};
+    group.readChapter = async () => {
+      const result = {title:title.input.value.trim(),body:body.input.value.trim(),blocks:await Promise.all([...blocks.children].map(element => element.readBlock()))};
       if (!result.title || (!result.body && !result.blocks.length)) throw Error('Cada capítulo precisa de título e de texto ou pelo menos um bloco.');
       return result;
     };
   }
   for (const chapter of chapters?.length ? chapters : [{}]) addChapter(chapter);
-  return () => [...list.children].map(element => element.readChapter());
+  return () => Promise.all([...list.children].map(element => element.readChapter()));
+}
+
+async function encodeFile(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const chunks = [];
+  for (let offset = 0; offset < bytes.length; offset+=8192) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset,offset+8192)));
+  }
+  return btoa(chunks.join(''));
+}
+
+function downloadAttachment(block) {
+  if (typeof block.data !== 'string' || typeof block.filename !== 'string') return;
+  const bytes = Uint8Array.from(atob(block.data),character => character.charCodeAt(0));
+  const link = dom('a');
+  link.href = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+  link.download = block.filename.split(/[\\/]/).at(-1);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href),10000);
 }
 
 function slideDeck(slides) {
@@ -187,6 +225,13 @@ function renderBlock(block, key) {
         button.textContent = 'Não foi possível copiar';
       }
     }));
+  } else if (block.type === 'attachment') {
+    if (block.body) section.append(dom('p','reading',block.body));
+    const download = labelButton('Baixar '+(block.filename || 'arquivo'),() => {
+      try { downloadAttachment(block); }
+      catch { download.textContent = 'Arquivo indisponível'; }
+    });
+    section.append(download);
   } else if (block.type === 'github' || block.type === 'link') {
     const url = bookLink(block.url,block.type === 'github');
     if (url) {

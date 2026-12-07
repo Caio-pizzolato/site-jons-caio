@@ -4,7 +4,7 @@ import { keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { ensureSyntaxTree, indentRange, indentUnit } from '@codemirror/language';
 import { closeSearchPanel, openSearchPanel, search } from '@codemirror/search';
-import { linter, lintGutter, openLintPanel } from '@codemirror/lint';
+import { forceLinting, linter, lintGutter, openLintPanel } from '@codemirror/lint';
 import { javascript } from '@codemirror/lang-javascript';
 import { python } from '@codemirror/lang-python';
 import { java } from '@codemirror/lang-java';
@@ -88,6 +88,7 @@ export function createEditor(parent, callbacks) {
   let wrap = false;
   let spaces = 2;
   let documentVersion = 0;
+  let workspaceProblems = [];
 
   const view = new EditorView({
     parent,
@@ -110,6 +111,7 @@ export function createEditor(parent, callbacks) {
   return {
     load(name,value) {
       documentVersion++;
+      workspaceProblems = [];
       extension = name.split('.').at(-1).toLowerCase();
       const mode = modes[extension];
       spaces = ['py','java','c','h','cpp','hpp'].includes(extension) ? 4 : 2;
@@ -125,6 +127,14 @@ export function createEditor(parent, callbacks) {
     selection:() => [view.state.selection.main.anchor,view.state.selection.main.head],
     search:() => openSearchPanel(view),
     problems:() => openLintPanel(view),
+    setWorkspaceProblems(issues) {
+      workspaceProblems = issues.flatMap(issue => {
+        if (!Number.isInteger(issue.start) || issue.start < 0 || issue.start > view.state.doc.length) return [];
+        const to = Math.min(view.state.doc.length,issue.start+Math.max(1,issue.length || 0));
+        return [{...diagnostic(issue.start,to,issue.message),source:'TypeScript TS'+issue.code}];
+      });
+      forceLinting(view);
+    },
     wrap() { wrap = !wrap; view.dispatch({effects:wrapping.reconfigure(wrap ? EditorView.lineWrapping : [])}); return wrap; },
     async format() {
       const parser = modes[extension]?.[2];
@@ -149,7 +159,7 @@ export function createEditor(parent, callbacks) {
       basicSetup,oneDark,EditorState.phrases.of(phrases),language.of(modes[extension]?.[1]() || []),
       wrapping.of(wrap ? EditorView.lineWrapping : []),indentation.of(indentUnit.of(' '.repeat(spaces))),
       editable.of(EditorState.readOnly.of(false)),search({top:true}),lintGutter(),
-      linter(view => validate(view,extension),{delay:320}),
+      linter(view => [...validate(view,extension),...workspaceProblems],{delay:320}),
       keymap.of([
         {key:'Mod-s',run:() => { callbacks.save(); return true; }},
         {key:'Mod-f',run:openSearchPanel},
@@ -160,6 +170,7 @@ export function createEditor(parent, callbacks) {
       EditorView.updateListener.of(update => {
         if (update.docChanged) {
           documentVersion++;
+          workspaceProblems = [];
           if (!update.transactions.some(transaction => transaction.annotation(remote))) callbacks.change(update.state.doc.toString());
         }
         if (update.docChanged || update.selectionSet) {

@@ -1,5 +1,6 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
-import { openLiveFile } from './code-live.js';
+import { openLiveFile, readWorkspaceFiles } from './code-live.js';
+import { mountTerminal } from './workspace-terminal.js';
 
 const repoPattern = /^[a-z0-9-]+\/[a-z0-9_.-]+$/i;
 const fileFields = 'id,room_id,name,content,revision,updated_at';
@@ -63,6 +64,7 @@ export function mountCode(root,client,userId,addToBook) {
           <form id="room-create"><label>Nome<input name="title" required maxlength="100"></label>${repoField({mode:'write',empty:'Sem repositório vinculado. Opcional.'})}<button class="button primary" type="submit">Criar projeto</button></form>
         </details>
         <div id="room-tools" hidden><h2>Explorador</h2><p id="active-folder" class="meta"></p><div id="file-list" class="file-explorer" aria-label="Arquivos do projeto"></div>
+          <details class="study-details"><summary>Nova pasta</summary><form id="folder-create"><label>Caminho da pasta<input name="name" required maxlength="120" placeholder="src/components"></label><button class="button" type="submit">Criar pasta</button></form></details>
           <details class="study-details"><summary>Novo arquivo</summary><form id="file-create"><label>Caminho no projeto<input name="name" required maxlength="120" placeholder="src/index.js"></label><button class="button" type="submit">Adicionar arquivo</button></form></details>
           <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import">${repoField({mode:'read',empty:'Escolha de onde importar o arquivo.'})}<label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
           <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form">${repoField({mode:'write',empty:'Sem repositório vinculado.'})}<button class="button" type="submit">Salvar vínculo</button></form></details>
@@ -72,6 +74,8 @@ export function mountCode(root,client,userId,addToBook) {
       <div class="code-main"><div class="code-header"><div><strong id="code-title">Escolha um projeto</strong><p class="meta" id="code-meta"></p></div><a class="button" id="repo-link" target="_blank" rel="noopener noreferrer" hidden>Ver no GitHub</a></div>
         <div id="editor-tools" hidden>
           <div class="actions code-actions">
+            <button class="button primary" id="code-run" type="button">Executar</button>
+            <button class="button" id="code-check" type="button">Verificar tipos</button>
             <button class="button" id="code-save" type="button">Salvar</button>
             <button class="button" id="code-format" type="button">Formatar</button>
             <button class="button" id="code-problems" type="button">Problemas</button>
@@ -85,6 +89,13 @@ export function mountCode(root,client,userId,addToBook) {
           <div id="code-editor" class="code-surface code-mirror"></div>
           <div class="code-footer"><span id="code-language"></span><span id="code-position"></span><span>Colaboração ao vivo</span></div>
         </div>
+        <div class="actions"><button class="button" id="code-terminal-open" type="button" hidden>Terminal</button></div>
+        <section id="workspace-terminal" class="workspace-terminal" aria-label="Terminal do projeto" hidden>
+          <div class="actions"><strong>Terminal</strong><button class="button" data-terminal-stop type="button" disabled>Interromper</button><a class="button" data-terminal-artifact hidden>Baixar compilação</a></div>
+          <pre role="log" tabindex="0" aria-label="Saída do terminal"></pre>
+          <form><label>Comando<input name="command" autocomplete="off" spellcheck="false" placeholder="run src/main.ts" required></label><button class="button" type="submit">Enviar</button></form>
+          <details><summary>Entrada para o programa</summary><label>Uma resposta por linha<textarea rows="3" maxlength="12000"></textarea></label></details>
+        </section>
         <p id="code-empty" class="empty">Abra um arquivo ou crie um projeto para começar.</p><p class="status" role="status"></p>
       </div>
     </section>
@@ -136,10 +147,28 @@ export function mountCode(root,client,userId,addToBook) {
       position:(line,column) => { find('#code-position').textContent = 'Ln ' + line + ', Col ' + column; }
     });
   }).catch(() => { editorPromise = undefined; throw Error('O editor não carregou. Tente abrir o arquivo novamente.'); });
-  let rooms = [], files = [];
+  let rooms = [], files = [], savedFolders = [];
   let room, current, live, disposed = false, polling = false;
   let sequence = 0;
   const report = error => { if (!disposed) status.textContent = error.message || 'A operação falhou.'; };
+  const terminal = mountTerminal(find('#workspace-terminal'),{
+    getEntry:() => current?.name,
+    getPaths:() => [...savedFolders.map(folder => folder.name+'/'),...files.map(file => file.name)].sort(),
+    snapshot:async () => {
+      if (!room) throw Error('Abra um projeto primeiro.');
+      const source = current && live ? {id:current.id,content:live.value()} : undefined;
+      return readWorkspaceFiles(client,room.id,source);
+    },
+    diagnostics:(snapshot,issues) => {
+      if (current && live && snapshot.get(current.name) === live.value()) {
+        editor.setWorkspaceProblems(issues.filter(issue => issue.file === current.name));
+      }
+    }
+  });
+  find('#code-run').onclick = () => terminal.command('run');
+  find('#code-check').onclick = () => terminal.command('check');
+  find('#code-terminal-open').onclick = () => terminal.focus();
+
 
   function list(items,target,activeId,onSelect) {
     const previous = target.dataset.signature;
@@ -159,52 +188,60 @@ export function mountCode(root,client,userId,addToBook) {
 
   function explorer() {
     const target = find('#file-list');
-    const signature = JSON.stringify([current?.id,files.map(({id,name}) => [id,name])]);
+    const signature = JSON.stringify([current?.id,savedFolders.map(({name}) => name),files.map(({id,name}) => [id,name])]);
     if (target.dataset.signature === signature) return;
     target.dataset.signature = signature;
     const opened = openFolders.get(room.id) || new Set();
     openFolders.set(room.id,opened);
     target.replaceChildren();
-    if (!files.length) target.append(dom('p','meta','Nenhum arquivo ainda.'));
+    if (!files.length && !savedFolders.length) target.append(dom('p','meta','Nenhum arquivo ou pasta ainda.'));
     const folders = new Map([['',target]]);
+    function ensureFolder(path) {
+      if (folders.has(path)) return folders.get(path);
+      const split = path.lastIndexOf('/');
+      const parent = ensureFolder(path.slice(0,Math.max(0,split)));
+      const name = path.slice(split+1);
+      const folder = dom('details','code-folder');
+      folder.dataset.path = path;
+      folder.open = opened.has(path) || current?.name.startsWith(path+'/') || false;
+      if (folder.open) opened.add(path);
+      const summary = dom('summary','',name);
+      const actions = dom('span','folder-actions');
+      for (const [id,label,icon] of [['file-create','Novo arquivo','+ A'],['folder-create','Nova pasta','+ P']]) {
+        const create = labelButton(icon,event => {
+          event.preventDefault();
+          const form = find('#'+id);
+          form.closest('details').open = true;
+          form.elements.name.value = path+'/';
+          form.elements.name.focus();
+        },'folder-add');
+        create.title = label+' em '+path;
+        create.setAttribute('aria-label',create.title);
+        actions.append(create);
+      }
+      summary.append(actions);
+      folder.append(summary);
+      folder.ontoggle = () => {
+        if (!folder.isConnected) return;
+        if (folder.open) opened.add(path);
+        else opened.delete(path);
+      };
+      const next = [...parent.children].find(child => child.classList.contains('code-file') ||
+        (child.classList.contains('code-folder') && child.dataset.path.localeCompare(path) > 0));
+      parent.insertBefore(folder,next || null);
+      folders.set(path,folder);
+      return folder;
+    }
+    for (const folder of savedFolders) ensureFolder(folder.name);
     for (const file of files) {
       const segments = file.name.split('/').filter(Boolean);
       const name = segments.pop() || file.name;
-      let path = '';
-      for (const segment of segments) {
-        const parent = path;
-        path = path ? path+'/'+segment : segment;
-        if (folders.has(path)) continue;
-        const folder = dom('details','code-folder');
-        folder.dataset.path = path;
-        folder.open = opened.has(path) || current?.name.startsWith(path+'/') || false;
-        if (folder.open) opened.add(path);
-        const folderPath = path;
-        const summary = dom('summary','',segment);
-        const create = labelButton('＋',() => {
-          const form = find('#file-create');
-          form.closest('details').open = true;
-          form.elements.name.value = folderPath+'/';
-          form.elements.name.focus();
-        },'folder-add');
-        create.title = 'Novo arquivo em '+folderPath;
-        create.setAttribute('aria-label',create.title);
-        summary.append(create);
-        folder.append(summary);
-        folder.ontoggle = () => {
-          if (!folder.isConnected) return;
-          if (folder.open) opened.add(folderPath);
-          else opened.delete(folderPath);
-        };
-        const container = folders.get(parent);
-        container.insertBefore(folder,container.querySelector(':scope > .code-file'));
-        folders.set(path,folder);
-      }
+      const folder = ensureFolder(segments.join('/'));
       const button = labelButton(name,() => openFile(file).catch(report),'code-item code-file');
       button.dataset.extension = name.includes('.') ? name.split('.').at(-1).toLowerCase() : '';
       button.title = file.name;
       if (current?.id === file.id) button.setAttribute('aria-current','true');
-      folders.get(path).append(button);
+      folder.append(button);
     }
   }
 
@@ -214,9 +251,13 @@ export function mountCode(root,client,userId,addToBook) {
   }
 
   async function fileList(roomId) {
-    const result = checked(await client.from('code_files').select('id,name,revision').eq('room_id',roomId).order('name').limit(100));
+    const [result,folders] = await Promise.all([
+      client.from('code_files').select('id,name,revision').eq('room_id',roomId).order('name').limit(100).then(checked),
+      client.from('code_folders').select('name').eq('room_id',roomId).order('name').limit(500).then(checked)
+    ]);
     if (disposed || room?.id !== roomId) return;
     files = result;
+    savedFolders = folders;
     explorer();
   }
 
@@ -267,6 +308,10 @@ export function mountCode(root,client,userId,addToBook) {
     sequence++;
     room = item;
     current = null;
+    files = [];
+    savedFolders = [];
+    terminal.reset();
+    find('#code-terminal-open').hidden = false;
     status.textContent = '';
     find('#code-title').textContent = item.title;
     find('#code-meta').textContent = '';
@@ -325,14 +370,28 @@ export function mountCode(root,client,userId,addToBook) {
     await openRoom(item);
   });
 
+  function pathFrom(value) {
+    const path = value.trim();
+    if (path.split('/').some(segment => !segment.trim() || ['.','..'].includes(segment)) || path.includes(String.fromCharCode(92))) {
+      throw Error('Informe um caminho válido, como src/exemplo.');
+    }
+    return path;
+  }
+
   wireForm(find('#file-create'),status,async data => {
     const roomId = room.id;
-    const path = data.get('name').trim();
-    if (path.split('/').some(segment => !segment.trim() || ['.','..'].includes(segment)) || path.includes(String.fromCharCode(92))) {
-      throw Error('Informe um caminho válido, como src/index.js.');
-    }
-    await addFile(roomId,path,'');
-    find('#file-create').reset();
+    await addFile(roomId,pathFrom(data.get('name')),'');
+    if (room?.id === roomId) find('#file-create').reset();
+  });
+
+  wireForm(find('#folder-create'),status,async data => {
+    const roomId = room.id;
+    const name = pathFrom(data.get('name'));
+    checked(await client.from('code_folders').insert({room_id:roomId,name}));
+    if (room?.id !== roomId) return;
+    find('#folder-create').reset();
+    status.textContent = 'Pasta criada.';
+    await fileList(roomId);
   });
 
   wireForm(find('#repo-import'),status,async data => {
@@ -421,6 +480,8 @@ export function mountCode(root,client,userId,addToBook) {
       checked(await client.from('code_rooms').delete().eq('id',target.id));
       if (room?.id === target.id) {
         live?.close();
+        terminal.reset();
+        find('#code-terminal-open').hidden = true;
         sequence++;
         room = current = live = undefined;
         find('#room-tools').hidden = true;
@@ -656,5 +717,5 @@ export function mountCode(root,client,userId,addToBook) {
   };
 
   roomList().catch(report);
-  return () => { disposed = true; clearInterval(watch); live?.close(); editor?.destroy(); };
+  return () => { disposed = true; clearInterval(watch); terminal.close(); live?.close(); editor?.destroy(); };
 }

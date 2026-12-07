@@ -4,7 +4,7 @@ Central de estudos com contas individuais. Materiais e respostas pertencem à co
 
 ## Ativar o Supabase
 
-1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql` e `study-public-books.sql` no SQL Editor, uma vez cada.
+1. Abra um projeto Supabase e execute `supabase.sql` depois `community.sql`, `community-books.sql` e `flight-visibility.sql` `workspace-tools.sql` `code-live.sql`, `github-integration.sql`, `study-public-books.sql` e `code-workspace.sql` no SQL Editor, uma vez cada.
 2. Em Authentication, habilite novos cadastros e o provedor Email, desabilite **Confirm email** e deixe o login anônimo desabilitado. Defina a senha mínima de oito caracteres no provedor.
 3. Em `public/config.js`, preencha a URL HTTPS do projeto e a chave pública **publishable**. A chave secreta ou de serviço fica fora do código.
 4. Publique a atualização. Ao criar uma conta, escolha o nome de usuário e a senha. Depois, envie a foto e selecione o áudio padrão ou envie um MP3.
@@ -24,6 +24,14 @@ O painel de estudos tem agenda, cartões de revisão e timer de foco. A bibliote
 O Estúdio de código tem projetos privados, árvore de arquivos, convites por nome de usuário e colaboração no mesmo arquivo via Yjs e Supabase Realtime. O editor oferece realce de sintaxe, busca e substituição, autocompletar, formatação, dobramento, seleção múltipla, cópia, download e diagnósticos de sintaxe. Para salvar, pressione Ctrl+S. Para buscar, pressione Ctrl+F.
 
 A importação lê arquivos de texto públicos de até 100 KB. Uma conta GitHub vinculada também pode importar de seus repositórios privados autorizados. A publicação pelo editor prepara um arquivo por pull request. Revise a comparação antes de criar a branch. O merge e as regras de proteção continuam no GitHub. Se o repositório estiver conectado à Vercel, o merge na branch de produção dispara o deploy conforme as configurações do projeto.
+
+### Terminal do projeto
+
+No explorador, **Nova pasta** cria pastas vazias visíveis para os colaboradores. Para atualizar um banco existente, aplique `code-workspace.sql` antes de publicar a nova versão.
+
+**Executar** roda JavaScript, TypeScript, Python e SQLite no navegador. O terminal usa as versões compartilhadas dos arquivos e a edição atual do arquivo aberto. As execuções são individuais, sem acesso à rede ou ao ambiente do servidor. Use `help`, `run caminho`, `build caminho`, `check`, `packages`, `ls`, `cat`, `clear` e `stop`. O comando `build` gera CommonJS do arquivo selecionado. **Verificar tipos** analisa JavaScript e TypeScript no projeto e exibe erros no terminal e no painel Problemas. Java, C e C++ têm edição e diagnósticos de sintaxe.
+
+**Novo livro** abre a criação de capítulos. Em cada capítulo você pode combinar resumos, exercícios, anotações, código, slides, anexos, checklists e links. Os anexos têm limite individual de 1 MB e contam no limite total do livro.
 
 ### GitHub por conta
 
