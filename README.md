@@ -29,7 +29,11 @@ A importação lê arquivos de texto públicos de até 100 KB. Uma conta GitHub 
 
 No explorador, **Nova pasta** cria pastas vazias visíveis para os colaboradores. Para atualizar um banco existente, aplique `code-workspace.sql` antes de publicar a nova versão.
 
-**Executar** roda JavaScript, TypeScript, Python e SQLite no navegador. O terminal usa as versões compartilhadas dos arquivos e a edição atual do arquivo aberto. As execuções são individuais, sem acesso à rede ou ao ambiente do servidor. Use `help`, `run caminho`, `build caminho`, `check`, `packages`, `ls`, `cat`, `clear` e `stop`. O comando `build` gera CommonJS do arquivo selecionado. **Verificar tipos** analisa JavaScript e TypeScript no projeto e exibe erros no terminal e no painel Problemas. Java, C e C++ têm edição e diagnósticos de sintaxe.
+**Executar** roda JavaScript, TypeScript, Python, SQLite, Java e C/C++ no navegador. O terminal usa as versões compartilhadas dos arquivos e a edição atual do arquivo aberto. As execuções são individuais e o código não sai do navegador para ser compilado. Use `help`, `run caminho`, `build caminho`, `check`, `packages`, `ls`, `cat`, `clear` e `stop`.
+
+Selecione o arquivo com `main` para executar Java ou C/C++. Java compila os arquivos do projeto com OpenJDK 25. C e C++ usam Clang com C17 e C++20, cabeçalhos do projeto e a biblioteca padrão WASI. Use a seção de entrada do terminal para informar dados ao programa. **Verificar código** mostra diagnósticos do compilador no terminal e marca o arquivo aberto. **Build** oferece CommonJS, o arquivo `.class` selecionado ou um binário `.wasm`, conforme a linguagem.
+
+Os compiladores nativos são baixados no primeiro uso. A hospedagem deve permitir CORS e requisições por intervalo nos arquivos estáticos em `/editor-assets/native/`. Fontes e licenças dos compiladores acompanham os arquivos estáticos em `java/SOURCE.txt` e `cpp/SOURCE.txt`.
 
 **Novo livro** abre a criação de capítulos. Em cada capítulo você pode combinar resumos, exercícios, anotações, código, slides, anexos, checklists e links. Os anexos têm limite individual de 1 MB e contam no limite total do livro.
 

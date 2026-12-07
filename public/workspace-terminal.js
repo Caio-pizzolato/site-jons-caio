@@ -1,14 +1,21 @@
 import { dom } from './tool-ui.js';
 
-let workerSource;
-const fetchWorker = () => workerSource ||= fetch('./editor-assets/workspace-worker.js').then(response => {
-  if (!response.ok) throw Error('Executores indisponíveis.');
-  return response.text();
-}).catch(error => { workerSource = undefined; throw error; });
+const sources = new Map();
+const nativeBase = new URL('./editor-assets/native/',location.href).href;
+const isNative = file => /\.(?:java|c|cc|cpp|cxx|C)$/.test(file || '');
+const isJavaScript = file => /\.[cm]?js$|\.ts$/.test(file || '');
+function fetchWorker(native) {
+  const name = native ? 'native-workspace-worker' : 'workspace-worker';
+  if (!sources.has(name)) sources.set(name,fetch('./editor-assets/'+name+'.js').then(response => {
+    if (!response.ok) throw Error('Executores indisponíveis.');
+    return response.text();
+  }).catch(error => { sources.delete(name); throw error; }));
+  return sources.get(name);
+}
 
 // This frame has an opaque origin. Its worker inherits the network-denying CSP.
-const frameSource = `<!doctype html><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+const frameSource = native => `<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' ${native ? nativeBase : ''}; worker-src blob:; connect-src ${native ? nativeBase : "'none'"}; base-uri 'none'; form-action 'none'">
 <script>
 addEventListener('message', function start(event) {
   if (event.source !== parent || !event.ports[0]) return;
@@ -34,7 +41,7 @@ addEventListener('message', function start(event) {
 });
 <\/script>`;
 
-function sandbox(root, task, onMessage) {
+function sandbox(root, task, onMessage, native) {
   const frame = dom('iframe');
   frame.hidden = true;
   frame.title = 'Executor isolado';
@@ -42,7 +49,7 @@ function sandbox(root, task, onMessage) {
   const channel = new MessageChannel();
   channel.port1.onmessage = event => onMessage(event.data);
   frame.onload = () => frame.contentWindow.postMessage(task,'*',[channel.port2]);
-  frame.srcdoc = frameSource;
+  frame.srcdoc = frameSource(native);
   root.append(frame);
   return () => {
     channel.port1.postMessage('stop');
@@ -86,11 +93,11 @@ export function mountTerminal(root,{getEntry,getPaths,snapshot,diagnostics}) {
     if (active !== job || !message || typeof message !== 'object') return;
     if (message.type === 'output' && typeof message.value === 'string') append(message.value.slice(0,60000));
     if (message.type === 'diagnostics' && Array.isArray(message.value)) diagnostics(job.files,message.value.slice(0,100));
-    if (message.type === 'artifact' && typeof message.value === 'string') {
+    if (message.type === 'artifact' && (typeof message.value === 'string' || ArrayBuffer.isView(message.value))) {
       resetArtifact();
-      artifact = URL.createObjectURL(new Blob([message.value],{type:'text/javascript'}));
+      artifact = URL.createObjectURL(new Blob([message.value],{type:message.mime || 'text/javascript'}));
       artifactLink.href = artifact;
-      artifactLink.download = job.entry.split('/').at(-1).replace(/\.[^.]+$/,'')+'.cjs';
+      artifactLink.download = message.name || job.entry.split('/').at(-1).replace(/\.[^.]+$/,'')+'.cjs';
       artifactLink.hidden = false;
     }
     if (message.type === 'done') stop(message.failed ? 'Execução finalizada com erros.' : 'Concluído.');
@@ -102,18 +109,25 @@ export function mountTerminal(root,{getEntry,getPaths,snapshot,diagnostics}) {
     active = job;
     stopButton.disabled = false;
     if (action === 'build') resetArtifact();
-    job.timer = setTimeout(() => stop('Tempo limite atingido.'),25000);
+    const native = action !== 'cat' && isNative(entry);
+    job.timer = setTimeout(() => stop('Tempo limite atingido.'),native ? 120000 : 25000);
     try {
       const files = await snapshot();
       if (active !== job) return;
       if (action !== 'check' && !files.has(entry)) throw Error('Abra um arquivo ou informe seu caminho.');
       if (action === 'cat') { append(files.get(entry)+'\n'); stop(); return; }
-      if (action === 'build' && !/\.[cm]?js$|\.ts$/.test(entry)) throw Error('A compilação gera CommonJS de arquivos JavaScript ou TypeScript.');
-      if (action === 'run' && !/\.[cm]?js$|\.ts$|\.py$|\.sql$/.test(entry)) throw Error('Execução disponível para JavaScript, TypeScript, Python e SQLite.');
-      const source = await fetchWorker();
+      if (action === 'build' && !native && !isJavaScript(entry)) {
+        throw Error('Compilação disponível para JavaScript, TypeScript, Java e C/C++.');
+      }
+      if (action === 'run' && !native && !isJavaScript(entry) && !/\.(?:py|sql)$/.test(entry)) {
+        throw Error('Execução disponível para JavaScript, TypeScript, Python, SQLite, Java e C/C++.');
+      }
+      if (native) append('Carregando o compilador. A primeira execução pode demorar.\n');
+      const source = await fetchWorker(native);
       if (active !== job) return;
       job.files = files;
-      job.close = sandbox(root,{source,task:{action,entry,files:[...files],input:root.querySelector('textarea').value}},message => accept(job,message));
+      job.close = sandbox(root,{source,task:{action,base:nativeBase,entry,files:[...files],input:root.querySelector('textarea').value}},
+      message => accept(job,message),native);
     } catch (error) {
       if (active === job) stop(error.message || 'Falha na operação.');
     }
@@ -126,7 +140,7 @@ export function mountTerminal(root,{getEntry,getPaths,snapshot,diagnostics}) {
     append('$ '+text+'\n');
     if (name === 'stop') stop('Operação interrompida.');
     else if (name === 'help') append('run [arquivo] · build [arquivo] · check · ls · cat [arquivo] · pwd · packages · clear · stop\n');
-    else if (name === 'packages') append('JavaScript/TypeScript: lodash, dayjs, zod e módulos locais.\nPython: biblioteca padrão compatível do Skulpt e módulos .py do projeto.\nSQL: SQLite em memória.\n');
+    else if (name === 'packages') append('JavaScript/TypeScript: lodash, dayjs, zod e módulos locais.\nPython: biblioteca padrão compatível do Skulpt e módulos .py do projeto.\nSQL: SQLite em memória.\nJava: biblioteca padrão OpenJDK.\nC/C++: libc, libc++ e cabeçalhos do projeto.\n');
     else if (name === 'ls') append(getPaths().join('\n')+'\n');
     else if (name === 'pwd') append('/\n');
     else if (['run','build','check','cat'].includes(name)) void run(name,path || getEntry());

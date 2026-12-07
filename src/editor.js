@@ -129,9 +129,16 @@ export function createEditor(parent, callbacks) {
     problems:() => openLintPanel(view),
     setWorkspaceProblems(issues) {
       workspaceProblems = issues.flatMap(issue => {
-        if (!Number.isInteger(issue.start) || issue.start < 0 || issue.start > view.state.doc.length) return [];
-        const to = Math.min(view.state.doc.length,issue.start+Math.max(1,issue.length || 0));
-        return [{...diagnostic(issue.start,to,issue.message),source:'TypeScript TS'+issue.code}];
+        const doc = view.state.doc;
+        let start = issue.start;
+        if (!Number.isInteger(start) && Number.isInteger(issue.line) && issue.line >= 1 && issue.line <= doc.lines) {
+          const line = doc.line(issue.line);
+          start = Math.min(line.to,line.from+Math.max(0,Number(issue.column || 1)-1));
+        }
+        if (!Number.isInteger(start) || start < 0 || start > doc.length) return [];
+        const to = Math.min(doc.length,start+Math.max(1,issue.length || 0));
+        return [{...diagnostic(start,to,issue.message),severity:issue.severity === 'warning' ? 'warning' : 'error',
+          source:issue.language || 'TypeScript TS'+issue.code}];
       });
       forceLinting(view);
     },

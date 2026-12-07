@@ -75,7 +75,7 @@ export function mountCode(root,client,userId,addToBook) {
         <div id="editor-tools" hidden>
           <div class="actions code-actions">
             <button class="button primary" id="code-run" type="button">Executar</button>
-            <button class="button" id="code-check" type="button">Verificar tipos</button>
+            <button class="button" id="code-check" type="button">Verificar código</button>
             <button class="button" id="code-save" type="button">Salvar</button>
             <button class="button" id="code-format" type="button">Formatar</button>
             <button class="button" id="code-problems" type="button">Problemas</button>
