@@ -1,3 +1,4 @@
+import { icon, iconNode } from './icons.js';
 import { renderBookChapters } from './book-content.js';
 import { openBookEditor } from './book-editor.js';
 import { bookCover } from './book-media.js';
@@ -10,24 +11,10 @@ import { mountCode } from './code-studio.js';
 import { mountFinodromo } from './finodromo.js';
 import { play } from './game.js';
 
-const paths = {
-  book:'<path d="M12 7C8 4 5 4 3 5v14c3-1 6 0 9 2 3-2 6-3 9-2V5c-2-1-5-1-9 2v14"/>',
-  home:'<path d="m3 10 9-7 9 7v10H3z M9 20v-6h6v6"/>',
-  library:'<path d="M4 4h4v16H4z M10 4h4v16h-4z M16 5l3-1 4 15-3 1z"/>',
-  check:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',
-  settings:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
-  plus:'<path d="M12 5v14M5 12h14"/>',
-  file:'<path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8m-8 4h8"/>',
-  chat:'<path d="M4 4h16v12H9l-5 4V4z M8 9h8m-8 3h5"/>',
-  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h3m3 0h3"/>',
-  code:'<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-14-4 16"/>',
-  game:'<path d="M8 7h8c3 0 4 2 5 6l1 4c0 2-2 3-4 1l-3-3H9l-3 3c-2 2-4 1-4-1l1-4c1-4 2-6 5-6z M6 11h5m-2.5-2.5v5M16 11h.01m3 2h.01"/>'
-};
-const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
 const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-const kinds = {resumo:['Resumo','book',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
+const kinds = {resumo:['Resumo','file-text',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
 const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena',estudos:'Estudos',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx'};
 const configured = Boolean(shared.url && shared.key);
 const dialog = $('#dialog');
@@ -49,7 +36,7 @@ const canWrite = () => Boolean(session && profile && synced);
 const currentRoute = () => Object.hasOwn(routes, location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
 
 function open(title, body) {
-  content.innerHTML = '<div class="dialog-header"><h2 id="dialog-title">' + safe(title) + '</h2><button class="button close" type="button" id="close" aria-label="Fechar">×</button></div>' + body;
+  content.innerHTML = '<div class="dialog-header"><h2 id="dialog-title">' + safe(title) + '</h2><button class="button close" type="button" id="close" aria-label="Fechar">' + icon('x') + '</button></div>' + body;
   $('#close').onclick = () => dialog.close();
   if (!dialog.open) dialog.showModal();
 }
@@ -646,7 +633,7 @@ function account(signingUp = false) {
   });
 }
 
-document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
+document.querySelectorAll('[data-icon]').forEach(node => { node.replaceChildren(iconNode(node.dataset.icon)); });
 $('#account').onclick = () => account();
 $('#add').onclick = () => editor({type:'livro'});
 window.addEventListener('hashchange', () => { if (location.hash !== '#conteudo') render(); });

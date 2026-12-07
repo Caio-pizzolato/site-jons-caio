@@ -27,7 +27,7 @@ A importação lê arquivos de texto públicos de até 100 KB. Uma conta GitHub 
 
 ### Terminal do projeto
 
-No explorador, **Nova pasta** cria pastas vazias visíveis para os colaboradores. Use o ícone de lápis, o clique direito ou **F2** sobre um item para renomeá-lo. Renomear uma pasta atualiza os caminhos internos e mantém a edição compartilhada dos arquivos abertos. Para atualizar um banco existente, aplique `code-workspace.sql` antes de publicar a nova versão.
+No Explorador, crie arquivos e pastas digitando o nome diretamente na árvore. O menu de uma pasta permite criar itens dentro dela, enviar arquivos ou copiar seu caminho. Arraste arquivos de texto UTF-8 do computador para a árvore ou use **Enviar arquivos**. Use o menu de ações ou **F2** sobre um item para renomeá-lo. Renomear uma pasta atualiza os caminhos internos e mantém a edição compartilhada dos arquivos abertos. Para atualizar um banco existente, aplique `code-workspace.sql` antes de publicar a nova versão.
 
 **Executar** roda JavaScript, TypeScript, Python, SQLite, Java e C/C++ no navegador. O terminal usa as versões compartilhadas dos arquivos e a edição atual do arquivo aberto. As execuções são individuais e o código não sai do navegador para ser compilado. Use `help`, `run caminho`, `build caminho`, `check`, `packages`, `ls`, `cat`, `clear` e `stop`.
 

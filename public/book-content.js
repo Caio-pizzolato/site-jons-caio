@@ -1,4 +1,5 @@
 import { dom, labelButton } from './tool-ui.js';
+import { iconNode } from './icons.js';
 import { validBookImage, resizeBookImage } from './book-media.js';
 import { formatBookText } from './editor-assets/book-markdown.js';
 
@@ -59,7 +60,12 @@ function field(label, value, {multiline = false, max = 120, required = false} = 
 }
 
 const richTypes = new Set(['text','note','summary','quote','slide','exercise']);
-const shortcuts = [['text','Aa'],['exercise','?'],['code','<>'],['image','▧'],['note','✎']];
+const blockIcons = {
+  text:'file-text',heading:'bookmark',quote:'message-circle',image:'image',separator:'list-minus',
+  note:'notebook-pen',summary:'clipboard-list',attachment:'paperclip',code:'code',github:'git-branch',
+  slide:'presentation',exercise:'circle-help',link:'external-link',checklist:'list-checks'
+};
+const shortcuts = ['text','exercise','code','image','note'].map(type => [type,blockIcons[type]]);
 const remainingTypes = Object.keys(types).filter(type => !shortcuts.some(([key]) => key === type));
 
 export function bookText(value, formatted = false) {
@@ -77,7 +83,9 @@ function move(group, direction) {
 }
 
 function control(label, symbol, action) {
-  const button = labelButton(symbol,action,'book-icon-button');
+  const replacement = {'↑':'arrow-up','↓':'arrow-down','×':'x','⧉':'copy','+':'plus'};
+  const button = labelButton(Object.hasOwn(replacement,symbol) ? '' : symbol,action,'book-icon-button');
+  if (Object.hasOwn(replacement,symbol)) button.append(iconNode(replacement[symbol]));
   button.setAttribute('aria-label',label);
   button.title = label;
   return button;
@@ -117,7 +125,9 @@ function grow(input) {
 export function editBookChapters(root, chapters, {outline,edited,selected}) {
   const list = dom('div','book-chapters-editor');
   const empty = dom('div','book-empty-page');
-  empty.append(dom('span','book-empty-icon','▤'),dom('h1','','Comece pelo primeiro capítulo'),
+  const emptyIcon = dom('span','book-empty-icon');
+  emptyIcon.append(iconNode('book-open'));
+  empty.append(emptyIcon,dom('h1','','Comece pelo primeiro capítulo'),
     dom('p','','Escreva no seu ritmo. Você também pode guardar este livro vazio.'));
   const first = labelButton('Criar capítulo',() => createChapter(), 'button book-accent');
   empty.append(first);
@@ -184,18 +194,22 @@ export function editBookChapters(root, chapters, {outline,edited,selected}) {
     toolbar.setAttribute('aria-label','Adicionar conteúdo ao capítulo');
     for (const [type,symbol] of shortcuts) {
       const button = labelButton(types[type],() => addBlock({type,format:'markdown'},true),'book-insert-button');
-      const icon = dom('span','book-insert-icon',symbol);
-      icon.setAttribute('aria-hidden','true');
+      const icon = iconNode(symbol);
+      icon.classList.add('book-insert-icon');
       button.prepend(icon);
       toolbar.append(button);
     }
     const more = dom('details','book-insert-more');
     more.append(dom('summary','','Mais blocos'));
     const menu = dom('div','book-insert-menu');
-    for (const type of remainingTypes) menu.append(labelButton(types[type],() => {
-      more.open = false;
-      addBlock({type,format:'markdown'},true);
-    },'book-outline-link'));
+    for (const type of remainingTypes) {
+      const button = labelButton(types[type],() => {
+        more.open = false;
+        addBlock({type,format:'markdown'},true);
+      },'book-outline-link');
+      button.prepend(iconNode(blockIcons[type]));
+      menu.append(button);
+    }
     more.append(menu);
     toolbar.append(more);
     group.append(heading,toolbar,textArea,blocks);
@@ -211,7 +225,9 @@ export function editBookChapters(root, chapters, {outline,edited,selected}) {
       const id = block.id || crypto.randomUUID();
       let blockFormat = block.format;
       const header = dom('header','book-block-heading');
-      header.append(dom('span','book-block-kind',types[block.type]));
+      const kind = dom('span','book-block-kind',types[block.type]);
+      kind.prepend(iconNode(blockIcons[block.type]));
+      header.append(kind);
       const actions = dom('div','book-unit-actions');
       for (const [label,icon,direction] of [['Subir bloco','↑',-1],['Descer bloco','↓',1]]) {
         actions.append(control(label,icon,() => { if (move(container,direction)) edited(); }));

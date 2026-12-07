@@ -1,20 +1,33 @@
 import { dom } from './tool-ui.js';
+import { iconNode } from './icons.js';
 
 const rasterImage = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/;
 export const validBookImage = value => typeof value === 'string' && rasterImage.test(value);
 
+const colors = ['violet','indigo','teal','rose','amber','blue'];
+
 export function bookCover(book) {
   const cover = dom('span','book-cover');
   cover.setAttribute('aria-hidden','true');
+  const signature = [book.title,book.subject].filter(Boolean).join(' ');
+  let key = 0;
+  for (const character of signature) key = (key*31+character.codePointAt(0)) >>> 0;
+  cover.dataset.tone = colors[key % colors.length];
+  const face = dom('span','book-cover-face');
   if (validBookImage(book.cover)) {
     const image = dom('img');
     image.src = book.cover;
     image.alt = '';
     image.loading = 'lazy';
-    cover.append(image);
+    face.classList.add('has-art');
+    face.append(image);
   } else {
-    cover.append(dom('span','book-cover-title',book.title || 'Livro sem título'));
+    const mark = dom('span','book-cover-mark');
+    mark.append(iconNode('book-open'));
+    const title = dom('span','book-cover-title',book.title || 'Livro sem título');
+    face.append(mark,title);
   }
+  cover.append(face);
   return cover;
 }
 

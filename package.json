@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/editor.js --bundle --splitting --format=esm --minify --outdir=public/editor-assets && node scripts/build-workspace.mjs"
+    "build": "esbuild src/editor.js --bundle --splitting --format=esm --minify --outdir=public/editor-assets && node scripts/build-workspace.mjs && node scripts/build-icons.mjs"
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",
@@ -40,6 +40,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "lucide-static": "1.88.0"
   }
 }

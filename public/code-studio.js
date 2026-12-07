@@ -1,6 +1,8 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
-import { openLiveFile, readWorkspaceFiles } from './code-live.js';
+import { openLiveFile, readWorkspaceFile, readWorkspaceFiles } from './code-live.js';
 import { mountTerminal } from './workspace-terminal.js';
+import { icon, iconNode } from './icons.js';
+import { fileGlyph, folderGlyph } from './explorer-icons.js';
 
 const repoPattern = /^[a-z0-9-]+\/[a-z0-9_.-]+$/i;
 const fileFields = 'id,room_id,name,content,revision,updated_at';
@@ -50,10 +52,10 @@ export async function githubFile(repo,path,ref) {
 
 export function mountCode(root,client,userId,addToBook) {
   root.innerHTML = `<header class="code-workspace-bar">
-      <a class="button code-home" href="#inicio">← Início</a>
+      <a class="button code-home" href="#inicio">${icon('arrow-left')} Início</a>
       <h1>Estúdio de código</h1>
-      <button class="button" id="code-explorer-toggle" type="button" aria-controls="code-explorer" aria-expanded="true">Explorador</button>
-      <button class="button" id="code-terminal-open" type="button" aria-controls="workspace-terminal" aria-expanded="false" disabled>Terminal</button>
+      <button class="button" id="code-explorer-toggle" type="button" aria-controls="code-explorer" aria-expanded="true">${icon('panel-left')} Explorador</button>
+      <button class="button" id="code-terminal-open" type="button" aria-controls="workspace-terminal" aria-expanded="false" disabled>${icon('terminal')} Terminal</button>
     </header>
     <section class="code-workspace" aria-label="Editor de código">
       <aside class="code-sidebar" id="code-explorer" aria-label="Projetos e arquivos">
@@ -68,9 +70,17 @@ export function mountCode(root,client,userId,addToBook) {
         <details class="study-details"><summary>Criar projeto</summary>
           <form id="room-create"><label>Nome<input name="title" required maxlength="100"></label>${repoField({mode:'write',empty:'Sem repositório vinculado. Opcional.'})}<button class="button primary" type="submit">Criar projeto</button></form>
         </details>
-        <div id="room-tools" hidden><h2>Explorador</h2><p id="active-folder" class="meta"></p><div id="file-list" class="file-explorer" aria-label="Arquivos do projeto"></div>
-          <details class="study-details"><summary>Nova pasta</summary><form id="folder-create"><label>Caminho da pasta<input name="name" required maxlength="120" placeholder="src/components"></label><button class="button" type="submit">Criar pasta</button></form></details>
-          <details class="study-details"><summary>Novo arquivo</summary><form id="file-create"><label>Caminho no projeto<input name="name" required maxlength="120" placeholder="src/index.js"></label><button class="button" type="submit">Adicionar arquivo</button></form></details>
+        <div id="room-tools" hidden>
+          <div class="explorer-heading"><h2>Explorador</h2>
+            <div class="explorer-tools">
+              <button class="explorer-action" id="explorer-new-file" type="button" aria-label="Novo arquivo" title="Novo arquivo">${icon('file-plus')}</button>
+              <button class="explorer-action" id="explorer-new-folder" type="button" aria-label="Nova pasta" title="Nova pasta">${icon('folder-plus')}</button>
+              <button class="explorer-action" id="explorer-upload" type="button" aria-label="Enviar arquivos do computador" title="Enviar arquivos">${icon('upload')}</button>
+            </div>
+          </div>
+          <p id="active-folder" class="meta"></p>
+          <div id="file-list" class="file-explorer" aria-label="Arquivos do projeto" tabindex="0"></div>
+          <input id="explorer-upload-input" type="file" multiple hidden>
           <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import">${repoField({mode:'read',empty:'Escolha de onde importar o arquivo.'})}<label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
           <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form">${repoField({mode:'write',empty:'Sem repositório vinculado.'})}<button class="button" type="submit">Salvar vínculo</button></form></details>
           <details class="study-details" id="invite-tools" hidden><summary>Convidar colega</summary><label>Buscar por nome de usuário<input id="invite-search" type="search" maxlength="24" autocomplete="off"></label><div class="invite-list" id="invite-list" aria-label="Pessoas cadastradas"></div><p class="meta" id="invite-status" role="status"></p><button class="button" id="room-delete" type="button">Excluir projeto</button></details>
@@ -79,20 +89,20 @@ export function mountCode(root,client,userId,addToBook) {
       <div class="code-main"><div class="code-header"><div><strong id="code-title">Escolha um projeto</strong><p class="meta" id="code-meta"></p></div><a class="button" id="repo-link" target="_blank" rel="noopener noreferrer" hidden>Ver no GitHub</a></div>
         <div id="editor-tools" hidden>
           <div class="actions code-actions">
-            <button class="button primary" id="code-run" type="button">Executar</button>
-            <button class="button" id="code-check" type="button">Verificar código</button>
-            <button class="button" id="code-undo" type="button" title="Desfazer (Ctrl+Z)" disabled>Desfazer</button>
-            <button class="button" id="code-redo" type="button" title="Refazer (Ctrl+Y ou Ctrl+Shift+Z)" disabled>Refazer</button>
-            <button class="button" id="code-save" type="button">Salvar</button>
-            <button class="button" id="code-format" type="button">Formatar</button>
-            <button class="button" id="code-problems" type="button">Problemas</button>
-            <button class="button" id="code-search" type="button">Buscar</button>
-            <button class="button" id="code-wrap" type="button" aria-pressed="false">Quebrar linhas</button>
-            <button class="button" id="code-copy" type="button">Copiar</button>
-            <button class="button" id="code-paste" type="button" title="Colar (Ctrl+V)">Colar</button>
-            <button class="button" id="code-to-book" type="button">Adicionar ao livro</button>
-            <button class="button" id="code-download" type="button">Baixar</button>
-            <button class="button primary" id="code-publish" type="button" hidden>Publicar no GitHub</button>
+            <button class="button primary" id="code-run" type="button">${icon('play')} Executar</button>
+            <button class="button" id="code-check" type="button">${icon('list-checks')} Verificar código</button>
+            <button class="button" id="code-undo" type="button" title="Desfazer (Ctrl+Z)" disabled>${icon('undo-2')} Desfazer</button>
+            <button class="button" id="code-redo" type="button" title="Refazer (Ctrl+Y ou Ctrl+Shift+Z)" disabled>${icon('redo-2')} Refazer</button>
+            <button class="button" id="code-save" type="button" title="Salvar">${icon('save')} <span class="code-tool-label">Salvar</span></button>
+            <button class="button" id="code-format" type="button" title="Formatar">${icon('braces')} <span class="code-tool-label">Formatar</span></button>
+            <button class="button" id="code-problems" type="button" title="Problemas">${icon('circle-help')} <span class="code-tool-label">Problemas</span></button>
+            <button class="button" id="code-search" type="button" title="Buscar">${icon('search')} <span class="code-tool-label">Buscar</span></button>
+            <button class="button" id="code-wrap" type="button" aria-pressed="false" title="Quebrar linhas">${icon('list-minus')} <span class="code-tool-label">Quebrar linhas</span></button>
+            <button class="button" id="code-copy" type="button" title="Copiar">${icon('copy')} <span class="code-tool-label">Copiar</span></button>
+            <button class="button" id="code-paste" type="button" title="Colar (Ctrl+V)">${icon('clipboard-paste')} <span class="code-tool-label">Colar</span></button>
+            <button class="button" id="code-to-book" type="button" title="Adicionar ao livro">${icon('book-open')} <span class="code-tool-label">Adicionar ao livro</span></button>
+            <button class="button" id="code-download" type="button" title="Baixar">${icon('download')} <span class="code-tool-label">Baixar</span></button>
+            <button class="button primary" id="code-publish" type="button" hidden title="Publicar no GitHub">${icon('git-branch')} <span class="code-tool-label">Publicar no GitHub</span></button>
           </div>
           <div id="code-editor" class="code-surface code-mirror"></div>
           <div class="code-footer"><span id="code-language"></span><span id="code-position"></span><span>Colaboração ao vivo</span></div>
@@ -101,7 +111,7 @@ export function mountCode(root,client,userId,addToBook) {
           <header class="terminal-bar">
             <strong>Terminal</strong>
             <div class="terminal-actions"><button class="button" data-terminal-stop type="button" disabled>Interromper</button><a class="button" data-terminal-artifact hidden>Baixar compilação</a></div>
-            <button class="button terminal-return" data-terminal-hide type="button" title="Recolher terminal (Esc)">Voltar ao código <span aria-hidden="true">×</span></button>
+            <button class="button terminal-return" data-terminal-hide type="button" title="Recolher terminal (Esc)">Voltar ao código ${icon('x')}</button>
           </header>
           <pre role="log" tabindex="0" aria-label="Saída do terminal"></pre>
           <form><label><span class="terminal-prompt" aria-hidden="true">$</span><input name="command" aria-label="Comando do terminal" autocomplete="off" spellcheck="false" placeholder="run src/main.ts" required></label><button class="button" type="submit">Enviar</button></form>
@@ -110,6 +120,7 @@ export function mountCode(root,client,userId,addToBook) {
         <p id="code-empty" class="empty">Abra um arquivo ou crie um projeto para começar.</p><p class="status" role="status"></p>
       </div>
     </section>
+    <div id="explorer-menu" class="explorer-menu" role="menu" aria-label="Ações do Explorador" hidden></div>
     <dialog class="code-rename-dialog" aria-labelledby="code-rename-title">
       <div class="dialog-header"><h2 id="code-rename-title">Renomear</h2></div>
       <form id="code-rename-form">
@@ -254,26 +265,260 @@ export function mountCode(root,client,userId,addToBook) {
     renameInput.setSelectionRange(0,fileId && dot > 0 ? dot : renameInput.value.length);
   }
 
-  function renameControl(node,path,fileId) {
-    const open = () => openRename(path,fileId);
+  const tree = find('#file-list');
+  const menu = find('#explorer-menu');
+  const uploadInput = find('#explorer-upload-input');
+  let menuAnchor, uploadTarget, draft, dropTarget, activeUpload;
+
+  function closeMenu(restoreFocus = false) {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    if (restoreFocus && menuAnchor?.isConnected) menuAnchor.focus();
+    menuAnchor = undefined;
+  }
+
+  function showMenu({path = '',fileId,anchor,x,y}) {
+    if (!room) return;
+    closeMenu();
+    const items = fileId ? [
+      ['pencil','Renomear',() => openRename(path,fileId)],
+      ['copy','Copiar caminho',() => copyPath(path)],
+      ['download','Baixar arquivo',() => downloadEntry(fileId)]
+    ] : [
+      ['file-plus','Novo arquivo',() => startEntry(path,false)],
+      ['folder-plus','Nova pasta',() => startEntry(path,true)],
+      ['upload','Enviar arquivos',() => selectUpload(path)]
+    ];
+    if (!fileId && path) items.push(['pencil','Renomear',() => openRename(path)],['copy','Copiar caminho',() => copyPath(path)]);
+    menu.replaceChildren();
+    for (const [glyph,label,run] of items) {
+      const item = labelButton(label,() => {
+        closeMenu(true);
+        void Promise.resolve().then(run).catch(report);
+      },'explorer-menu-item');
+      item.prepend(iconNode(glyph));
+      item.setAttribute('role','menuitem');
+      menu.append(item);
+    }
+    menuAnchor = anchor;
+    menu.hidden = false;
+    const rect = anchor.getBoundingClientRect();
+    const left = Number.isFinite(x) ? x : rect.left;
+    const top = Number.isFinite(y) ? y : rect.bottom;
+    menu.style.left = Math.max(6,Math.min(left,window.innerWidth-menu.offsetWidth-6))+'px';
+    menu.style.top = Math.max(6,Math.min(top,window.innerHeight-menu.offsetHeight-6))+'px';
+    menu.firstElementChild.focus();
+  }
+
+  menu.onkeydown = event => {
+    const items = [...menu.children];
+    const index = items.indexOf(document.activeElement);
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') event.preventDefault();
+      closeMenu(true);
+    } else if (['ArrowDown','ArrowUp','Home','End'].includes(event.key)) {
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length-1 :
+        (index+items.length+(event.key === 'ArrowUp' ? -1 : 1)) % items.length;
+      items[next]?.focus();
+    }
+  };
+
+  function outsideMenu(event) { if (!menu.contains(event.target)) closeMenu(); }
+  document.addEventListener('pointerdown',outsideMenu);
+
+  function entryActions(node,path,fileId) {
+    const open = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      showMenu({path,fileId,anchor:node.matches('summary') ? node : node.querySelector('.code-file'),
+        x:event.type === 'contextmenu' ? event.clientX : undefined,y:event.type === 'contextmenu' ? event.clientY : undefined});
+    };
+    node.addEventListener('contextmenu',open);
     node.addEventListener('keydown',event => {
+      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) open(event);
       if (event.key !== 'F2') return;
       event.preventDefault();
       event.stopPropagation();
-      open();
+      openRename(path,fileId);
     });
-    node.addEventListener('contextmenu',event => {
+    const action = labelButton('',event => {
       event.preventDefault();
-      event.stopPropagation();
-      open();
-    });
-    const action = labelButton('✎',event => {
-      event.preventDefault();
-      open();
-    },'code-rename-action');
-    action.title = (fileId ? 'Renomear arquivo ' : 'Renomear pasta ')+path+' (F2)';
+      showMenu({path,fileId,anchor:action});
+    },'explorer-action explorer-more');
+    action.append(iconNode('ellipsis'));
+    action.title = 'Ações de '+path;
     action.setAttribute('aria-label',action.title);
+    action.setAttribute('aria-haspopup','menu');
     return action;
+  }
+
+  tree.oncontextmenu = event => {
+    event.preventDefault();
+    showMenu({anchor:tree,x:event.clientX,y:event.clientY});
+  };
+  tree.onkeydown = event => {
+    if (event.target !== tree || !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) return;
+    event.preventDefault();
+    showMenu({anchor:tree});
+  };
+  find('#explorer-new-file').onclick = () => startEntry('',false);
+  find('#explorer-new-folder').onclick = () => startEntry('',true);
+  find('#explorer-upload').onclick = () => selectUpload('');
+  uploadInput.onchange = () => {
+    const files = [...uploadInput.files];
+    uploadInput.value = '';
+    if (uploadTarget) void importLocalFiles(files,uploadTarget).catch(report);
+  };
+
+  function copyPath(path) {
+    return navigator.clipboard.writeText(path).then(() => { status.textContent = 'Caminho copiado.'; });
+  }
+
+  async function downloadEntry(fileId) {
+    if (current?.id === fileId && live) { downloadText(current.name,live.value()); return; }
+    const targetRoom = room.id;
+    const entry = await readWorkspaceFile(client,targetRoom,fileId);
+    if (!disposed && room?.id === targetRoom) downloadText(entry.name,entry.content);
+  }
+
+  function selectUpload(parent) {
+    uploadTarget = {roomId:room.id,parent};
+    uploadInput.click();
+  }
+
+  function clearDrop() {
+    dropTarget?.classList.remove('explorer-drop-target');
+    dropTarget = undefined;
+  }
+  tree.ondragover = event => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    const target = event.target.closest('.code-folder')?.querySelector(':scope > summary') || tree;
+    if (target !== dropTarget) { clearDrop(); dropTarget = target; target.classList.add('explorer-drop-target'); }
+  };
+  tree.ondragleave = event => { if (!tree.contains(event.relatedTarget)) clearDrop(); };
+  tree.ondrop = event => {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    const parent = event.target.closest('.code-folder')?.dataset.path || '';
+    clearDrop();
+    if (room) void importLocalFiles([...event.dataTransfer.files],{roomId:room.id,parent}).catch(report);
+  };
+
+  function entryName(value) {
+    const name = value.trim();
+    if (!name || name === '.' || name === '..' || /[\\/]/.test(name)) throw Error('Digite apenas o nome, sem barras.');
+    return name;
+  }
+  const joinPath = (parent,name) => parent ? parent+'/'+name : name;
+
+  async function importLocalFiles(selected,target) {
+    if (!selected.length || disposed || room?.id !== target.roomId) return;
+    if (activeUpload) throw Error('Já há um envio de arquivos em andamento.');
+    if (selected.length > 30) throw Error('Envie até 30 arquivos de cada vez.');
+    const operation = {};
+    activeUpload = operation;
+    const errors = [];
+    let uploaded = 0;
+    status.textContent = 'Enviando arquivos…';
+    try {
+      for (const file of selected) {
+        if (disposed || room?.id !== target.roomId) return;
+        try {
+          const name = joinPath(target.parent,entryName(file.name));
+          if (file.size > 100000) throw Error('limite de 100 KB');
+          let content;
+          try { content = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()); }
+          catch { throw Error('somente texto UTF-8'); }
+          if (content.includes(String.fromCharCode(0))) throw Error('somente texto UTF-8');
+          if (disposed || room?.id !== target.roomId) return;
+          checked(await client.from('code_files').insert({room_id:target.roomId,name,content}));
+          uploaded++;
+        } catch (error) {
+          errors.push(file.name+' ('+(error.message || 'envio falhou')+')');
+        }
+      }
+      if (room?.id !== target.roomId || disposed) return;
+      if (uploaded && target.parent) markFolderOpen(target.roomId,target.parent);
+      await fileList(target.roomId);
+      if (room?.id === target.roomId) status.textContent =
+        uploaded+' '+(uploaded === 1 ? 'arquivo enviado.' : 'arquivos enviados.')+
+        (errors.length ? ' Falhas em '+errors.slice(0,3).join(', ')+(errors.length > 3 ? ' e mais '+(errors.length-3) : '')+'.' : '');
+    } finally {
+      if (activeUpload === operation) activeUpload = undefined;
+    }
+  }
+
+  function markFolderOpen(roomId,path) {
+    const opened = openFolders.get(roomId) || new Set();
+    const parts = path.split('/');
+    for (let i=1;i<=parts.length;i++) opened.add(parts.slice(0,i).join('/'));
+    openFolders.set(roomId,opened);
+  }
+
+  function cancelEntry(restore = true) {
+    if (!draft) return;
+    draft.form.remove();
+    draft = undefined;
+    if (restore) {
+      tree.dataset.signature = '';
+      if (room) explorer();
+      tree.focus();
+    }
+  }
+
+  function startEntry(parent,folder) {
+    if (!room || disposed) return;
+    if (draft?.saving) { draft.input.focus(); return; }
+    cancelEntry(false);
+    const form = dom('form','explorer-inline-form');
+    const icon = folder ? folderGlyph('') : fileGlyph('');
+    const input = dom('input');
+    input.name = 'name';
+    input.maxLength = 120;
+    input.required = true;
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.placeholder = folder ? 'Nome da pasta' : 'Nome do arquivo';
+    input.setAttribute('aria-label',input.placeholder);
+    const confirm = dom('button','explorer-action');
+    confirm.type = 'submit';
+    confirm.title = folder ? 'Criar pasta' : 'Criar arquivo';
+    confirm.setAttribute('aria-label',confirm.title);
+    confirm.append(iconNode('check'));
+    const problem = dom('small','explorer-inline-error');
+    problem.setAttribute('role','status');
+    form.append(icon,input,confirm,problem);
+    const entry = {form,input,parent,roomId:room.id,saving:false};
+    draft = entry;
+    if (parent) markFolderOpen(room.id,parent);
+    tree.dataset.signature = '';
+    explorer();
+    input.focus();
+    form.onkeydown = event => {
+      if (event.key !== 'Escape' || entry.saving) return;
+      event.preventDefault();
+      cancelEntry();
+    };
+    wireForm(form,problem,async data => {
+      if (disposed || room?.id !== entry.roomId) return;
+      const name = joinPath(parent,entryName(data.get('name')));
+      entry.saving = true;
+      try {
+        if (folder) {
+          checked(await client.from('code_folders').insert({room_id:entry.roomId,name}));
+          if (draft === entry) cancelEntry();
+          await fileList(entry.roomId);
+        } else {
+          await addFile(entry.roomId,name,'',() => {
+            if (draft === entry) cancelEntry(false);
+          });
+          if (current?.name === name) editor.focus();
+        }
+      } finally { entry.saving = false; }
+    });
   }
 
   find('#code-rename-cancel').onclick = () => renameDialog.close();
@@ -315,8 +560,10 @@ export function mountCode(root,client,userId,addToBook) {
     target.dataset.signature = signature;
     const opened = openFolders.get(room.id) || new Set();
     openFolders.set(room.id,opened);
+    const focusedDraft = Boolean(draft && document.activeElement === draft.input);
+    const selection = focusedDraft ? [draft.input.selectionStart,draft.input.selectionEnd] : [];
     target.replaceChildren();
-    if (!files.length && !savedFolders.length) target.append(dom('p','meta','Nenhum arquivo ou pasta ainda.'));
+    if (!draft && !files.length && !savedFolders.length) target.append(dom('p','meta explorer-empty','Solte arquivos aqui ou crie um arquivo.'));
     const folders = new Map([['',target]]);
     function ensureFolder(path) {
       if (folders.has(path)) return folders.get(path);
@@ -327,22 +574,13 @@ export function mountCode(root,client,userId,addToBook) {
       folder.dataset.path = path;
       folder.open = opened.has(path) || current?.name.startsWith(path+'/') || false;
       if (folder.open) opened.add(path);
-      const summary = dom('summary','',name);
+      const summary = dom('summary','code-folder-label');
+      summary.title = path;
+      const chevron = iconNode('chevron-right');
+      chevron.classList.add('explorer-chevron');
       const actions = dom('span','folder-actions');
-      for (const [id,label,icon] of [['file-create','Novo arquivo','+ A'],['folder-create','Nova pasta','+ P']]) {
-        const create = labelButton(icon,event => {
-          event.preventDefault();
-          const form = find('#'+id);
-          form.closest('details').open = true;
-          form.elements.name.value = path+'/';
-          form.elements.name.focus();
-        },'folder-add');
-        create.title = label+' em '+path;
-        create.setAttribute('aria-label',create.title);
-        actions.append(create);
-      }
-      actions.append(renameControl(summary,path));
-      summary.append(actions);
+      actions.append(entryActions(summary,path));
+      summary.append(chevron,folderGlyph(name,true),dom('span','explorer-name',name),actions);
       folder.append(summary);
       folder.ontoggle = () => {
         if (!folder.isConnected) return;
@@ -361,13 +599,25 @@ export function mountCode(root,client,userId,addToBook) {
       const name = segments.pop() || file.name;
       const folder = ensureFolder(segments.join('/'));
       const button = labelButton(name,() => openFile(file).catch(report),'code-item code-file');
-      button.dataset.extension = name.includes('.') ? name.split('.').at(-1).toLowerCase() : '';
+      button.replaceChildren(fileGlyph(name),dom('span','explorer-name',name));
       button.title = file.name;
       if (current?.id === file.id) button.setAttribute('aria-current','true');
       const row = dom('div','code-file-row');
       row.dataset.path = file.name;
-      row.append(button,renameControl(row,file.name,file.id));
+      row.append(button,entryActions(row,file.name,file.id));
       folder.append(row);
+    }
+    if (draft?.roomId === room.id) {
+      const parent = folders.get(draft.parent);
+      if (parent) {
+        if (parent !== target) parent.open = true;
+        const firstChild = parent === target ? parent.firstChild : parent.firstChild?.nextSibling;
+        parent.insertBefore(draft.form,firstChild || null);
+        if (focusedDraft) {
+          draft.input.focus();
+          draft.input.setSelectionRange(...selection);
+        }
+      } else cancelEntry(false);
     }
   }
 
@@ -456,6 +706,9 @@ export function mountCode(root,client,userId,addToBook) {
     files = [];
     savedFolders = [];
     terminal.reset();
+    closeMenu();
+    cancelEntry(false);
+    clearDrop();
     terminalButton.disabled = false;
     status.textContent = '';
     find('#code-title').textContent = item.title;
@@ -497,9 +750,10 @@ export function mountCode(root,client,userId,addToBook) {
     status.textContent = repo ? 'Vínculo salvo.' : 'Vínculo removido.';
   });
 
-  async function addFile(roomId,name,content) {
+  async function addFile(roomId,name,content,onCreated) {
     if (!name || utf8.encode(content).length > 100000) throw Error('Confira o nome e o limite de 100 KB.');
     const file = checked(await client.from('code_files').insert({room_id:roomId,name,content}).select('id,name').single());
+    onCreated?.();
     await fileList(roomId);
     if (room?.id === roomId) await openFile(file);
   }
@@ -513,30 +767,6 @@ export function mountCode(root,client,userId,addToBook) {
     setRepository(find('#room-create'),'');
     await roomList();
     await openRoom(item);
-  });
-
-  function pathFrom(value) {
-    const path = value.trim();
-    if (path.split('/').some(segment => !segment.trim() || ['.','..'].includes(segment)) || path.includes(String.fromCharCode(92))) {
-      throw Error('Informe um caminho válido, como src/exemplo.');
-    }
-    return path;
-  }
-
-  wireForm(find('#file-create'),status,async data => {
-    const roomId = room.id;
-    await addFile(roomId,pathFrom(data.get('name')),'');
-    if (room?.id === roomId) find('#file-create').reset();
-  });
-
-  wireForm(find('#folder-create'),status,async data => {
-    const roomId = room.id;
-    const name = pathFrom(data.get('name'));
-    checked(await client.from('code_folders').insert({room_id:roomId,name}));
-    if (room?.id !== roomId) return;
-    find('#folder-create').reset();
-    status.textContent = 'Pasta criada.';
-    await fileList(roomId);
   });
 
   wireForm(find('#repo-import'),status,async data => {
@@ -685,13 +915,17 @@ export function mountCode(root,client,userId,addToBook) {
     if (current && room && live) addToBook({name:current.name,content:live.value(),project:room.title});
   };
   find('#code-download').onclick = () => {
-    const url = URL.createObjectURL(new Blob([editor.read()],{type:'text/plain'}));
+    if (current && live) downloadText(current.name,live.value());
+  };
+
+  function downloadText(path,content) {
+    const url = URL.createObjectURL(new Blob([content],{type:'text/plain'}));
     const link = dom('a');
     link.href = url;
-    link.download = current.name.split('/').at(-1);
+    link.download = path.split('/').at(-1);
     link.click();
     setTimeout(() => URL.revokeObjectURL(url),10000);
-  };
+  }
 
   async function requestGitHub(route,body) {
     const {session} = checked(await client.auth.getSession());
@@ -880,5 +1114,5 @@ export function mountCode(root,client,userId,addToBook) {
   };
 
   roomList().catch(report);
-  return () => { disposed = true; clearInterval(watch); terminal.close(); live?.close(); editor?.destroy(); };
+  return () => { disposed = true; document.removeEventListener('pointerdown',outsideMenu); clearInterval(watch); terminal.close(); live?.close(); editor?.destroy(); };
 }

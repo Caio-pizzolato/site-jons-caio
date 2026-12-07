@@ -1,4 +1,5 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
+import { icon, iconNode } from './icons.js';
 
 const focusLength = 25*60;
 const breakLength = 5*60;
@@ -8,7 +9,7 @@ export function mountStudy(root, client, userId, {openBooks, findProfiles}) {
     <div class="actions"><button class="button" id="study-books">Meus livros</button><button class="button" id="study-people">Explorar perfis</button></div>
     <div class="tool-columns">
       <section class="card study-panel">
-        <div class="tool-title"><h2>Agenda</h2><span id="agenda-count" class="badge"></span></div>
+        <div class="tool-title"><h2 class="icon-heading">${icon('calendar-days')} Agenda</h2><span id="agenda-count" class="badge"></span></div>
         <form id="task-form" class="tool-form">
           <label>Tarefa<input name="title" required maxlength="240" placeholder="Ex.: Resolver a lista de exercícios"></label>
           <div class="tool-form-row"><label>Assunto<input name="subject" maxlength="80"></label><label>Prazo<input type="date" name="due"></label></div>
@@ -17,7 +18,7 @@ export function mountStudy(root, client, userId, {openBooks, findProfiles}) {
         <ul id="tasks" class="study-list"></ul>
       </section>
       <section class="card study-panel">
-        <div class="tool-title"><h2>Cartões de revisão</h2><span id="review-count" class="badge"></span></div>
+        <div class="tool-title"><h2 class="icon-heading">${icon('layers')} Cartões de revisão</h2><span id="review-count" class="badge"></span></div>
         <div id="review" class="review-card"></div>
         <details class="study-details"><summary>Criar cartão</summary>
           <form id="flash-form" class="tool-form">
@@ -29,7 +30,7 @@ export function mountStudy(root, client, userId, {openBooks, findProfiles}) {
         </details>
       </section>
       <section class="card study-panel focus-panel">
-        <h2>Timer de foco</h2><p id="focus-mode" class="meta"></p><div id="focus-clock" aria-label="Tempo restante"></div>
+        <h2 class="icon-heading">${icon('timer')} Timer de foco</h2><p id="focus-mode" class="meta"></p><div id="focus-clock" aria-label="Tempo restante"></div>
         <div class="actions"><button id="focus-start" class="button primary" type="button"></button><button id="focus-reset" class="button" type="button">Reiniciar</button><button id="focus-swap" class="button" type="button"></button></div>
       </section>
     </div><p class="status" role="status"></p>`;
@@ -103,6 +104,8 @@ export function mountStudy(root, client, userId, {openBooks, findProfiles}) {
         if (confirm('Excluir esta tarefa?')) mutate(client.from('study_tools').delete().eq('id',task.id),'Tarefa excluída.');
       });
       const actions = dom('div','actions');
+      toggle.prepend(iconNode(task.done ? 'undo-2' : 'check'));
+      remove.prepend(iconNode('trash-2'));
       actions.append(toggle,remove);
       item.append(details,actions);
       list.append(item);

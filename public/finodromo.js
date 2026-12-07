@@ -1,4 +1,6 @@
 import { dom, labelButton } from './tool-ui.js';
+import { icon, iconNode } from './icons.js';
+import { fileGlyph, folderGlyph } from './explorer-icons.js';
 
 const source = 'https://drive.google.com/drive/folders/1548tekfIAGSu8-NSXAir4wflZcM1RbkF';
 const normal = value => value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
@@ -10,6 +12,7 @@ const checkHost = value => {
 
 function driveLink(url,label) {
   const link = dom('a','button',label);
+  link.prepend(iconNode('external-link'));
   link.href = checkHost(url);
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
@@ -31,7 +34,7 @@ export function mountFinodromo(root) {
     <nav class="ufop-path" aria-label="Caminho da pasta"></nav><p class="meta" id="ufop-count" role="status">Carregando acervo…</p>
     <div class="ufop-list"></div>
   </section>
-  <dialog class="ufop-preview" aria-labelledby="ufop-preview-title"><div class="dialog-header"><h2 id="ufop-preview-title"></h2><button type="button" class="button close" aria-label="Fechar prévia">×</button></div><div class="ufop-preview-body"></div></dialog>`;
+  <dialog class="ufop-preview" aria-labelledby="ufop-preview-title"><div class="dialog-header"><h2 id="ufop-preview-title"></h2><button type="button" class="button close" aria-label="Fechar prévia">${icon('x')}</button></div><div class="ufop-preview-body"></div></dialog>`;
   const get = selector => root.querySelector(selector);
   const nav = get('.ufop-path'), list = get('.ufop-list'), search = get('#ufop-search'), count = get('#ufop-count');
   const dialog = get('.ufop-preview'), pane = get('.ufop-preview-body');
@@ -91,7 +94,8 @@ export function mountFinodromo(root) {
     for (const {item,path} of results) {
       const isFolder = item.kind === 'folder';
       const card = dom('article','card ufop-item');
-      const symbol = dom('span','tile '+(isFolder?'mint':'peach'),isFolder?'Pasta':'Arq.');
+      const symbol = dom('span','tile '+(isFolder?'mint':'peach'));
+      symbol.append(isFolder ? folderGlyph(item.name) : fileGlyph(item.name));
       symbol.setAttribute('aria-hidden','true');
       const text = dom('div');
       const name = labelButton(item.name,() => isFolder?select([...path,item]):preview(item),'ufop-name');

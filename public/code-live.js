@@ -26,6 +26,31 @@ export function textChange(before,after) {
   return {start,remove:endBefore-start,insert:after.slice(start,endAfter)};
 }
 
+async function readSharedText(client,file,Y) {
+  const seed = checked(await client.from('code_live_seed').select('payload').eq('file_id',file.id).maybeSingle());
+  if (!seed) return file.content;
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc,fromBase64(seed.payload));
+    let sequence = 0;
+    for (;;) {
+      const edits = checked(await client.from('code_live_updates').select('seq,payload')
+        .eq('file_id',file.id).gt('seq',sequence).order('seq').limit(100));
+      for (const edit of edits) Y.applyUpdate(doc,fromBase64(edit.payload));
+      if (edits.length < 100) return doc.getText('code').toString();
+      sequence = edits.at(-1).seq;
+    }
+  } finally {
+    doc.destroy();
+  }
+}
+
+export async function readWorkspaceFile(client,roomId,fileId) {
+  const file = checked(await client.from('code_files').select('id,name,content')
+    .eq('room_id',roomId).eq('id',fileId).single());
+  return {name:file.name,content:await readSharedText(client,file,await yjs())};
+}
+
 export async function readWorkspaceFiles(client,roomId,active) {
   const rows = checked(await client.from('code_files').select('id,name,content')
     .eq('room_id',roomId).order('name').limit(101));
@@ -37,22 +62,7 @@ export async function readWorkspaceFiles(client,roomId,active) {
   for (let position = 0; position < rows.length; position+=6) {
     const group = await Promise.all(rows.slice(position,position+6).map(async file => {
       if (active?.id === file.id) return [file.name,active.content];
-      const seed = checked(await client.from('code_live_seed').select('payload').eq('file_id',file.id).maybeSingle());
-      if (!seed) return [file.name,file.content];
-      const doc = new Y.Doc();
-      try {
-        Y.applyUpdate(doc,fromBase64(seed.payload));
-        let sequence = 0;
-        for (;;) {
-          const edits = checked(await client.from('code_live_updates').select('seq,payload')
-            .eq('file_id',file.id).gt('seq',sequence).order('seq').limit(100));
-          for (const edit of edits) Y.applyUpdate(doc,fromBase64(edit.payload));
-          if (edits.length < 100) return [file.name,doc.getText('code').toString()];
-          sequence = edits.at(-1).seq;
-        }
-      } finally {
-        doc.destroy();
-      }
+      return [file.name,await readSharedText(client,file,Y)];
     }));
     for (const [name,content] of group) {
       total += encoder.encode(content).length;

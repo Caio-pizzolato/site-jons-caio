@@ -1,3 +1,4 @@
+import { icon as glyph, iconNode } from './icons.js';
 import { bookCover, validBookImage } from './book-media.js';
 import { renderBookChapters } from './book-content.js';
 
@@ -9,14 +10,6 @@ const reactions = {
 const messageFields = 'id,user_id,created_at,body,image,book,flight_profiles!community_messages_user_id_fkey(username)';
 const dayFormat = new Intl.DateTimeFormat('pt-BR',{day:'numeric',month:'long',year:'numeric'});
 const timeFormat = new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'});
-const art = {
-  chat:'<path d="M20 11.5a8 8 0 0 1-8 8 8.5 8.5 0 0 1-3.5-.8L4 20l1.3-4.1A8 8 0 1 1 20 11.5Z"/><path d="M9 11.5h6m-6 3h3"/>',
-  photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-4 5 5"/>',
-  send:'<path d="m21 3-7 18-3.5-7.5L3 10.5 21 3Z"/><path d="M21 3 10.5 13.5"/>',
-  down:'<path d="M12 5v14m-5-5 5 5 5-5"/>'
-};
-const glyph = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + art[name] + '</svg>';
-
 function avatarFor(author) {
   const circle = document.createElement('span');
   circle.className = 'chat-avatar';
@@ -99,7 +92,7 @@ export function mountCommunity(root, client, userId, openProfile) {
       </form>
     </section>
     <dialog class="chat-photo-dialog" aria-labelledby="chat-photo-title">
-      <div class="dialog-header"><h2 id="chat-photo-title"></h2><button type="button" class="button close" aria-label="Fechar foto">×</button></div>
+      <div class="dialog-header"><h2 id="chat-photo-title"></h2><button type="button" class="button close" aria-label="Fechar foto">${glyph('x')}</button></div>
       <img alt="">
     </dialog>`;
   const feed = root.querySelector('.community-feed');
@@ -341,7 +334,9 @@ export function mountCommunity(root, client, userId, openProfile) {
     preview.alt = 'Prévia do anexo';
     const fileName = document.createElement('span');
     fileName.textContent = file.name;
-    attachment.replaceChildren(preview,fileName,button('×','Remover foto',clearAttachment));
+    const remove = button('','Remover foto',clearAttachment);
+    remove.append(iconNode('x'));
+    attachment.replaceChildren(preview,fileName,remove);
     attachment.hidden = false;
     status.textContent = '';
     textbox.focus();

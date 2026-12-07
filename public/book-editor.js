@@ -1,4 +1,5 @@
 import { dom, labelButton } from './tool-ui.js';
+import { icon, iconNode } from './icons.js';
 import { editBookChapters, renderBookChapters, bookText } from './book-content.js';
 import { bookCover, resizeBookImage } from './book-media.js';
 
@@ -8,18 +9,18 @@ export function openBookEditor(book,{save,closed}) {
   screen.setAttribute('aria-label','Editor de livros');
   screen.innerHTML = `
     <header class="book-editor-top">
-      <button class="button book-back" type="button" data-back>← <span>Voltar</span></button>
+      <button class="button book-back" type="button" aria-label="Voltar" data-back>${icon('arrow-left')} <span>Voltar</span></button>
       <input class="book-name" data-title placeholder="Livro sem título" maxlength="120" aria-label="Título do livro">
       <p class="book-save-status" role="status" data-status></p>
       <div class="book-top-actions">
-        <button class="button" type="button" data-preview aria-pressed="false">Prévia</button>
-        <button class="button" type="button" data-save>Salvar</button>
+        <button class="button" type="button" data-preview aria-pressed="false">${icon('eye')} Prévia</button>
+        <button class="button" type="button" data-save>${icon('save')} Salvar</button>
       </div>
     </header>
     <div class="book-editor-grid">
       <aside class="book-editor-sidebar" aria-label="Estrutura do livro">
         <div class="book-editor-cover" data-cover></div>
-        <button type="button" class="button book-settings-button" data-settings aria-pressed="false">Detalhes do livro</button>
+        <button type="button" class="button book-settings-button" data-settings aria-pressed="false">${icon('sliders-horizontal')} Detalhes do livro</button>
         <div data-outline></div>
       </aside>
       <div class="book-editor-scroll">
@@ -77,10 +78,13 @@ export function openBookEditor(book,{save,closed}) {
   });
   authoring.addEventListener('input',changed);
   title.addEventListener('input',() => { changed(); updateCover(); });
-  details.addEventListener('input',event => { if (event.target !== coverInput) changed(); });
+  details.addEventListener('input',event => {
+    if (event.target !== coverInput) changed();
+    if (event.target === find('subject')) updateCover();
+  });
 
   function updateCover() {
-    const value = {cover,title:title.value.trim()};
+    const value = {cover,title:title.value.trim(),subject:find('subject').value.trim()};
     const tile = labelButton('',() => setMode('details'),'book-cover-button');
     tile.setAttribute('aria-label','Editar capa do livro');
     tile.append(bookCover(value));
@@ -129,7 +133,7 @@ export function openBookEditor(book,{save,closed}) {
   function setMode(next) {
     mode = next;
     find('preview').setAttribute('aria-pressed',String(next === 'preview'));
-    find('preview').textContent = next === 'preview' ? 'Editar' : 'Prévia';
+    find('preview').replaceChildren(iconNode(next === 'preview' ? 'pencil' : 'eye'),next === 'preview' ? 'Editar' : 'Prévia');
     find('settings').setAttribute('aria-pressed',String(next === 'details'));
     authoring.hidden = next !== 'write';
     details.hidden = next !== 'details';
