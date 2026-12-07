@@ -77,6 +77,7 @@ function render() {
   disposeView = undefined;
   const page = currentRoute();
   document.body.classList.toggle('workspace-full', canWrite() && (page === 'codigo' || page === 'comunidade'));
+  document.body.classList.toggle('code-full', canWrite() && page === 'codigo');
   $('#location').innerHTML = 'Espaço de estudos <span>/</span> ' + routes[page];
   document.querySelectorAll('[data-view]').forEach(link => {
     if (link.dataset.view === page) link.setAttribute('aria-current', 'page');

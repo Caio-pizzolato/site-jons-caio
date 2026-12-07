@@ -49,9 +49,14 @@ export async function githubFile(repo,path,ref) {
 }
 
 export function mountCode(root,client,userId,addToBook) {
-  root.innerHTML = `<header class="page-heading tools-heading"><h1>Estúdio de código</h1><p>Crie um projeto privado, convide colegas e edite arquivos no mesmo espaço.</p></header>
+  root.innerHTML = `<header class="code-workspace-bar">
+      <a class="button code-home" href="#inicio">← Início</a>
+      <h1>Estúdio de código</h1>
+      <button class="button" id="code-explorer-toggle" type="button" aria-controls="code-explorer" aria-expanded="true">Explorador</button>
+      <button class="button" id="code-terminal-open" type="button" aria-controls="workspace-terminal" aria-expanded="false" disabled>Terminal</button>
+    </header>
     <section class="code-workspace" aria-label="Editor de código">
-      <aside class="code-sidebar">
+      <aside class="code-sidebar" id="code-explorer" aria-label="Projetos e arquivos">
       <details class="study-details github-account"><summary>Meu GitHub</summary>
         <p class="meta" id="github-account-state">Conecte sua conta para usar seus repositórios.</p>
         <div class="actions"><button class="button" id="github-connect" type="button">Conectar GitHub</button>
@@ -89,12 +94,15 @@ export function mountCode(root,client,userId,addToBook) {
           <div id="code-editor" class="code-surface code-mirror"></div>
           <div class="code-footer"><span id="code-language"></span><span id="code-position"></span><span>Colaboração ao vivo</span></div>
         </div>
-        <div class="actions"><button class="button" id="code-terminal-open" type="button" hidden>Terminal</button></div>
         <section id="workspace-terminal" class="workspace-terminal" aria-label="Terminal do projeto" hidden>
-          <div class="actions"><strong>Terminal</strong><button class="button" data-terminal-stop type="button" disabled>Interromper</button><a class="button" data-terminal-artifact hidden>Baixar compilação</a></div>
+          <header class="terminal-bar">
+            <strong>Terminal</strong>
+            <div class="terminal-actions"><button class="button" data-terminal-stop type="button" disabled>Interromper</button><a class="button" data-terminal-artifact hidden>Baixar compilação</a></div>
+            <button class="button terminal-return" data-terminal-hide type="button" title="Recolher terminal (Esc)">Voltar ao código <span aria-hidden="true">×</span></button>
+          </header>
           <pre role="log" tabindex="0" aria-label="Saída do terminal"></pre>
-          <form><label>Comando<input name="command" autocomplete="off" spellcheck="false" placeholder="run src/main.ts" required></label><button class="button" type="submit">Enviar</button></form>
-          <details><summary>Entrada para o programa</summary><label>Uma resposta por linha<textarea rows="3" maxlength="12000"></textarea></label></details>
+          <form><label><span class="terminal-prompt" aria-hidden="true">$</span><input name="command" aria-label="Comando do terminal" autocomplete="off" spellcheck="false" placeholder="run src/main.ts" required></label><button class="button" type="submit">Enviar</button></form>
+          <details><summary>Entrada para o programa</summary><label>Uma resposta por linha<textarea rows="2" maxlength="12000"></textarea></label></details>
         </section>
         <p id="code-empty" class="empty">Abra um arquivo ou crie um projeto para começar.</p><p class="status" role="status"></p>
       </div>
@@ -151,7 +159,27 @@ export function mountCode(root,client,userId,addToBook) {
   let room, current, live, disposed = false, polling = false;
   let sequence = 0;
   const report = error => { if (!disposed) status.textContent = error.message || 'A operação falhou.'; };
+  const workspace = find('.code-workspace');
+  const sidebar = find('#code-explorer');
+  const explorerButton = find('#code-explorer-toggle');
+  const terminalButton = find('#code-terminal-open');
+  const compactWorkspace = window.matchMedia('(max-width: 740px)');
+  function setExplorerVisible(visible) {
+    sidebar.hidden = !visible;
+    workspace.classList.toggle('explorer-closed',!visible);
+    explorerButton.setAttribute('aria-expanded',String(visible));
+  }
+  explorerButton.onclick = () => setExplorerVisible(sidebar.hidden);
   const terminal = mountTerminal(find('#workspace-terminal'),{
+    onVisibility:visible => {
+      terminalButton.setAttribute('aria-expanded',String(visible));
+      workspace.classList.toggle('terminal-open',visible);
+      if (visible && compactWorkspace.matches && current) setExplorerVisible(false);
+    },
+    returnToCode:() => {
+      if (current && live) editor.focus();
+      else terminalButton.focus();
+    },
     getEntry:() => current?.name,
     getPaths:() => [...savedFolders.map(folder => folder.name+'/'),...files.map(file => file.name)].sort(),
     snapshot:async () => {
@@ -167,7 +195,7 @@ export function mountCode(root,client,userId,addToBook) {
   });
   find('#code-run').onclick = () => terminal.command('run');
   find('#code-check').onclick = () => terminal.command('check');
-  find('#code-terminal-open').onclick = () => terminal.focus();
+  terminalButton.onclick = () => terminal.toggle();
 
 
   function list(items,target,activeId,onSelect) {
@@ -299,6 +327,7 @@ export function mountCode(root,client,userId,addToBook) {
     find('#code-meta').textContent = file.name.split('/').join(' / ');
     find('#editor-tools').hidden = false;
     find('#code-empty').hidden = true;
+    if (compactWorkspace.matches) setExplorerVisible(false);
     explorer();
   }
 
@@ -311,7 +340,7 @@ export function mountCode(root,client,userId,addToBook) {
     files = [];
     savedFolders = [];
     terminal.reset();
-    find('#code-terminal-open').hidden = false;
+    terminalButton.disabled = false;
     status.textContent = '';
     find('#code-title').textContent = item.title;
     find('#code-meta').textContent = '';
@@ -481,7 +510,8 @@ export function mountCode(root,client,userId,addToBook) {
       if (room?.id === target.id) {
         live?.close();
         terminal.reset();
-        find('#code-terminal-open').hidden = true;
+        terminalButton.disabled = true;
+        setExplorerVisible(true);
         sequence++;
         room = current = live = undefined;
         find('#room-tools').hidden = true;

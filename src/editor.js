@@ -125,6 +125,7 @@ export function createEditor(parent, callbacks) {
     set:replace,
     read:() => view.state.doc.toString(),
     selection:() => [view.state.selection.main.anchor,view.state.selection.main.head],
+    focus:() => view.focus(),
     search:() => openSearchPanel(view),
     problems:() => openLintPanel(view),
     setWorkspaceProblems(issues) {

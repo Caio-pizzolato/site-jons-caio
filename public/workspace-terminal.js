@@ -65,15 +65,30 @@ function parseCommand(text) {
   return [match[1].toLowerCase(),argument.replace(/^"(.*)"$|^'(.*)'$/,'$1$2').replace(/^\.\//,'')];
 }
 
-export function mountTerminal(root,{getEntry,getPaths,snapshot,diagnostics}) {
+export function mountTerminal(root,{getEntry,getPaths,snapshot,diagnostics,onVisibility = () => {},returnToCode = () => {}}) {
   const output = root.querySelector('pre');
   const form = root.querySelector('form');
   const stopButton = root.querySelector('[data-terminal-stop]');
   const artifactLink = root.querySelector('[data-terminal-artifact]');
+  const hideButton = root.querySelector('[data-terminal-hide]');
   let active, artifact, disposed = false;
   function append(text) {
     output.textContent = (output.textContent+text).slice(-100000);
     output.scrollTop = output.scrollHeight;
+  }
+  function show(focus = false) {
+    if (root.hidden) {
+      root.hidden = false;
+      onVisibility(true);
+      output.scrollTop = output.scrollHeight;
+    }
+    if (focus) form.elements.command.focus();
+  }
+  function hide(restoreFocus = false) {
+    if (root.hidden) return;
+    root.hidden = true;
+    onVisibility(false);
+    if (restoreFocus) returnToCode();
   }
   function resetArtifact() {
     if (artifact) URL.revokeObjectURL(artifact);
@@ -135,7 +150,7 @@ export function mountTerminal(root,{getEntry,getPaths,snapshot,diagnostics}) {
   function command(text) {
     const [name,path] = parseCommand(text);
     if (!name || disposed) return;
-    root.hidden = false;
+    show();
     if (name === 'clear') { output.textContent = ''; return; }
     append('$ '+text+'\n');
     if (name === 'stop') stop('Operação interrompida.');
@@ -153,11 +168,18 @@ export function mountTerminal(root,{getEntry,getPaths,snapshot,diagnostics}) {
     input.value = '';
   };
   stopButton.onclick = () => stop('Operação interrompida.');
+  if (hideButton) hideButton.onclick = () => hide(true);
+  root.onkeydown = event => {
+    if (event.key === 'Escape' && !event.defaultPrevented) {
+      event.preventDefault();
+      hide(true);
+    }
+  };
   append('Terminal do projeto · digite help para ver os comandos.\n');
   return {
     command,
-    focus() { root.hidden = false; form.elements.command.focus(); },
-    reset() { stop(); resetArtifact(); root.hidden = true; output.textContent = ''; },
-    close() { disposed = true; stop(); resetArtifact(); }
+    toggle() { if (root.hidden) show(true); else hide(true); },
+    reset() { stop(); resetArtifact(); hide(); output.textContent = ''; },
+    close() { disposed = true; stop(); resetArtifact(); hide(); }
   };
 }
