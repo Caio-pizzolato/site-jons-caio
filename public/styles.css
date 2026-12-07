@@ -317,3 +317,36 @@ main{position:relative;isolation:isolate}
 .repo-choice .meta{grid-column:1}
 .repo-choice .badge{grid-column:2;grid-row:1/3;align-self:center}
 .repo-authorization{margin:12px 0 0}
+body.workspace-full{height:100dvh;overflow:hidden;grid-template-columns:210px minmax(0,1fr)}
+.workspace-full main{height:100%;max-width:none;margin:0;padding:0 clamp(8px,1.2vw,18px) 10px;display:flex;flex-direction:column;min-height:0}
+.workspace-full .top{min-height:43px;margin:0}
+.workspace-full .top #add,.workspace-full main>#status:empty{display:none}
+.workspace-full main>#status{margin:5px 0 0}
+.workspace-full #view{flex:1;min-height:0;display:flex;flex-direction:column}
+.workspace-full .tools-heading{margin:0 0 8px}
+.workspace-full .tools-heading h1{font-size:clamp(1.25rem,2.2vw,1.8rem);margin:0}
+.workspace-full .tools-heading p{font-size:.86rem;margin-top:3px}
+.workspace-full .code-workspace,.workspace-full .chat-room{flex:1;min-height:0;width:100%;max-width:none;margin:0}
+.workspace-full .code-sidebar,.workspace-full .code-main{min-height:0;overflow:auto;overscroll-behavior:contain}
+.workspace-full .code-main{display:flex;flex-direction:column}
+.workspace-full #editor-tools{flex:1;display:flex;flex-direction:column;min-height:0}
+.workspace-full .code-mirror{flex:1;height:auto;min-height:0}
+.workspace-full .code-mirror .cm-scroller{overflow:auto}
+.workspace-full .code-main>.status{margin:4px 0 0}
+.workspace-full .chat-room{display:flex;flex-direction:column}
+.workspace-full .chat-room-header{padding:10px clamp(12px,2vw,24px)}
+.workspace-full .chat-scroll-area{flex:1;min-height:0}
+.workspace-full .community-feed{height:100%}
+.workspace-full .chat-composer{flex:none}
+@media(max-width:740px){
+  body.workspace-full{display:flex;flex-direction:column}
+  .workspace-full .sidebar{flex:none;padding:8px 10px;gap:6px}
+  .workspace-full .sidebar nav{flex-wrap:nowrap;overflow:auto}
+  .workspace-full .sidebar nav a{flex:none;white-space:nowrap}
+  .workspace-full main{flex:1;height:auto}
+  .workspace-full .top{min-height:31px}
+  .workspace-full .tools-heading p{display:none}
+  .workspace-full .code-workspace{grid-template-rows:minmax(0,auto) minmax(0,1fr)}
+  .workspace-full .code-sidebar{max-height:23dvh;padding:8px}
+  .workspace-full .code-main{padding:7px}
+}
