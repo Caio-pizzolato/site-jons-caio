@@ -83,8 +83,9 @@ export function mountFinodromo(root) {
       (current.children || []).map(item => ({item,path:trail}));
     list.replaceChildren();
     const files = results.filter(row => row.item.kind!=='folder').length;
-    count.textContent = terms.length ? results.length+' resultados' :
-      (results.length-files)+' pastas · '+files+' arquivos' + (trail.length===1 ? ' neste nível' : '');
+    const folders = results.length-files;
+    count.textContent = terms.length ? results.length+(results.length===1?' resultado':' resultados') :
+      folders+(folders===1?' pasta':' pastas')+' · '+files+(files===1?' arquivo':' arquivos') + (trail.length===1 ? ' neste nível' : '');
     if (!results.length) { list.append(dom('p','empty',terms.length?'Nenhum item encontrado.':'Esta pasta está vazia.')); return; }
 
     for (const {item,path} of results) {
@@ -95,7 +96,8 @@ export function mountFinodromo(root) {
       const text = dom('div');
       const name = labelButton(item.name,() => isFolder?select([...path,item]):preview(item),'ufop-name');
       const location = terms.length ? path.slice(1).map(folder => folder.name).join(' / ') : '';
-      const meta = isFolder ? 'Pasta · '+(item.children?.length || 0)+' itens' : (item.kind || 'Arquivo');
+      const children = item.children?.length || 0;
+      const meta = isFolder ? 'Pasta · '+children+(children===1?' item':' itens') : (item.kind || 'Arquivo');
       text.append(name,dom('p','meta',location ? location+' · '+meta : meta));
       card.append(symbol,text,driveLink(item.url,'Abrir no Drive'));
       list.append(card);
