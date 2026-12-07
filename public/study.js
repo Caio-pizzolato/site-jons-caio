@@ -1,10 +1,7 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
 import { icon, iconNode } from './icons.js';
 
-const focusLength = 25*60;
-const breakLength = 5*60;
-
-export function mountStudy(root, client, userId, {openBooks, findProfiles}) {
+export function mountStudy(root, client, {openBooks, findProfiles, clock}) {
   root.innerHTML = `<header class="page-heading tools-heading"><h1>Painel de estudos</h1><p>Planeje o próximo passo, revise e reserve tempo para se concentrar.</p></header>
     <div class="actions"><button class="button" id="study-books">Meus livros</button><button class="button" id="study-people">Explorar perfis</button></div>
     <div class="tool-columns">
@@ -39,46 +36,17 @@ export function mountStudy(root, client, userId, {openBooks, findProfiles}) {
   find('#study-people').onclick = findProfiles;
   const status = find('[role="status"]');
   let rows = [], cardIndex = 0, revealed = false, disposed = false;
-  const clockKey = 'estudio-focus-' + userId;
-  let focus = true, remaining = focusLength, endsAt = null;
-  try {
-    const clock = JSON.parse(sessionStorage.getItem(clockKey));
-    if (clock) ({focus,remaining,endsAt} = clock);
-  } catch { /* Start a fresh timer if the saved state is unavailable. */ }
-
-  function saveClock() {
-    try { sessionStorage.setItem(clockKey,JSON.stringify({focus,remaining,endsAt})); }
-    catch { /* The timer still runs for this view. */ }
-  }
-
-  function tick() {
-    if (endsAt) {
-      remaining = Math.max(0,Math.ceil((endsAt-Date.now())/1000));
-      if (!remaining) {
-        endsAt = null;
-        saveClock();
-        status.textContent = focus ? 'Seu tempo de foco terminou.' : 'Sua pausa terminou.';
-      }
-    }
+  const unsubscribe = clock.subscribe(({focus,remaining,running,completed}) => {
+    if (completed) status.textContent = completed === 'focus'
+      ? 'Sessão de foco concluída.' : 'Sua pausa terminou.';
     find('#focus-mode').textContent = focus ? 'Sessão de foco · 25 minutos' : 'Pausa · 5 minutos';
     find('#focus-clock').textContent = Math.floor(remaining/60) + ':' + String(remaining%60).padStart(2,'0');
-    find('#focus-start').textContent = endsAt ? 'Pausar' : 'Iniciar';
+    find('#focus-start').textContent = running ? 'Pausar' : 'Iniciar';
     find('#focus-swap').textContent = focus ? 'Ir para pausa' : 'Voltar ao foco';
-  }
-
-  find('#focus-start').onclick = () => {
-    if (endsAt) endsAt = null;
-    else {
-      if (!remaining) remaining = focus ? focusLength : breakLength;
-      endsAt = Date.now()+remaining*1000;
-    }
-    tick();
-    saveClock();
-  };
-  find('#focus-reset').onclick = () => { endsAt = null; remaining = focus ? focusLength : breakLength; tick(); saveClock(); };
-  find('#focus-swap').onclick = () => { focus = !focus; find('#focus-reset').click(); };
-  tick();
-  const interval = setInterval(tick,250);
+  });
+  find('#focus-start').onclick = () => clock.toggle();
+  find('#focus-reset').onclick = () => clock.reset();
+  find('#focus-swap').onclick = () => clock.swap();
 
   async function mutate(query, message) {
     try { checked(await query); await load(); status.textContent = message; }
@@ -145,5 +113,5 @@ export function mountStudy(root, client, userId, {openBooks, findProfiles}) {
   }
 
   load().catch(error => { status.textContent = error.message; });
-  return () => { disposed = true; clearInterval(interval); };
+  return () => { disposed = true; unsubscribe(); };
 }

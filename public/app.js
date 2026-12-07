@@ -7,6 +7,8 @@ import { examples } from './examples.js';
 import { setPortraits, setPortraitPage } from './portraits.js';
 import { mountCommunity } from './community.js';
 import { mountStudy } from './study.js';
+import { mountStudyProfile } from './study-profile.js';
+import { startStudyClock } from './study-clock.js';
 import { mountCode } from './code-studio.js';
 import { mountFinodromo } from './finodromo.js';
 import { play } from './game.js';
@@ -15,7 +17,7 @@ const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const kinds = {resumo:['Resumo','file-text',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
-const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena',estudos:'Estudos',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx'};
+const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena',estudos:'Estudos',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx',perfil:'Perfil'};
 const configured = Boolean(shared.url && shared.key);
 const dialog = $('#dialog');
 const content = $('#dialog-content');
@@ -28,12 +30,22 @@ let client, session, profile, synced = false, disposeView;
 let loading = configured;
 let flightIds = null;
 let checkingFlight = false;
-let activeBookEditor;
+let activeBookEditor, studyClock, clockOwner;
 
 const notify = message => { $('#status').textContent = message; };
 const allItems = () => [...items, ...examples];
 const canWrite = () => Boolean(session && profile && synced);
-const currentRoute = () => Object.hasOwn(routes, location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
+const profileRoute = () => location.hash.match(/^#perfil\/([a-f0-9-]{36})$/i)?.[1]?.toLowerCase();
+const currentRoute = () => profileRoute() ? 'perfil' : Object.hasOwn(routes, location.hash.slice(1)) ? location.hash.slice(1) : 'inicio';
+
+function syncStudyClock() {
+  const userId = canWrite() ? session.user.id : undefined;
+  if (clockOwner === userId) return;
+  studyClock?.close();
+  studyClock = undefined;
+  clockOwner = userId;
+  if (userId) studyClock = startStudyClock(client,userId);
+}
 
 function open(title, body) {
   content.innerHTML = '<div class="dialog-header"><h2 id="dialog-title">' + safe(title) + '</h2><button class="button close" type="button" id="close" aria-label="Fechar">' + icon('x') + '</button></div>' + body;
@@ -63,6 +75,8 @@ function render() {
   disposeView?.();
   disposeView = undefined;
   const page = currentRoute();
+  syncStudyClock();
+  document.body.classList.toggle('study-profile-full',canWrite() && page === 'perfil');
   document.body.classList.toggle('workspace-full', canWrite() && (page === 'codigo' || page === 'comunidade'));
   document.body.classList.toggle('code-full', canWrite() && page === 'codigo');
   $('#location').innerHTML = 'Espaço de estudos <span>/</span> ' + routes[page];
@@ -72,6 +86,7 @@ function render() {
   });
   $('#account-name').textContent = profile?.username || 'Minha conta';
   $('#mode').textContent = session ? 'Meu perfil' : 'Entrar';
+  $('#account').setAttribute('aria-label',canWrite() ? 'Meu perfil' : 'Minha conta');
   $('.sidebar nav').hidden = !canWrite();
   $('#add').hidden = !canWrite();
   const showFaces = canWrite() && page === 'inicio';
@@ -84,7 +99,18 @@ function render() {
     return;
   }
   if (page === 'estudos') {
-    disposeView = mountStudy(view,client,session.user.id,{openBooks:showMyBooks,findProfiles:showPeople});
+    disposeView = mountStudy(view,client,{openBooks:showMyBooks,findProfiles:showPeople,clock:studyClock});
+    return;
+  }
+  if (page === 'perfil') {
+    const userId = profileRoute() || session.user.id;
+    disposeView = mountStudyProfile(view,client,{
+      userId,viewer:session.user.id,flushClock:() => studyClock.flush(),
+      loadBooks:() => queryAll(() => client.from('personal_materials').select('id,title:payload->>title,subject:payload->>subject,cover:payload->>cover')
+        .eq('user_id',userId).eq('public_book',true).order('created_at',{ascending:false}).order('id')),
+      addBook:addShelfBook,openBook:id => openPublicBook(userId,id),
+      account:() => account(),avatar:profileEditor
+    });
     return;
   }
   if (page === 'codigo') {
@@ -311,31 +337,11 @@ function showPeople() {
   void load();
 }
 
-async function showPublicProfile(userId) {
+function showPublicProfile(userId) {
   if (!canWrite()) return;
-  open('Perfil','<p id="public-profile-status" class="meta" role="status">Carregando perfil…</p><div id="public-profile-books" class="book-shelf-list"></div>');
-  const list = $('#public-profile-books');
-  const status = $('#public-profile-status');
-  try {
-    const [person,books] = await Promise.all([
-      client.from('flight_profiles').select('user_id,username,avatar').eq('user_id',userId).single(),
-      queryAll(() => client.from('personal_materials').select('id,title:payload->>title,subject:payload->>subject,cover:payload->>cover')
-        .eq('user_id',userId).eq('public_book',true).order('created_at',{ascending:false}).order('id'))
-    ]);
-    if (!list.isConnected || !dialog.open) return;
-    if (person.error) throw person.error;
-    const heading = document.createElement('div');
-    heading.className = 'public-profile-heading';
-    const picture = document.createElement('img');
-    picture.src = person.data.avatar;
-    picture.alt = '';
-    heading.append(picture,'@'+person.data.username);
-    list.before(heading);
-    status.textContent = books.length ? 'Livros públicos' : 'Nenhum livro público neste perfil.';
-    for (const book of books) addShelfBook(list,book,book.subject,() => openPublicBook(userId,book.id));
-  } catch (error) {
-    if (list.isConnected) status.textContent = error.message;
-  }
+  dialog.close();
+  const destination = '#perfil/'+userId;
+  if (location.hash !== destination) location.hash = destination;
 }
 
 async function openPublicBook(owner, id) {
@@ -634,7 +640,7 @@ function account(signingUp = false) {
 }
 
 document.querySelectorAll('[data-icon]').forEach(node => { node.replaceChildren(iconNode(node.dataset.icon)); });
-$('#account').onclick = () => account();
+$('#account').onclick = () => canWrite() ? showPublicProfile(session.user.id) : account();
 $('#add').onclick = () => editor({type:'livro'});
 window.addEventListener('hashchange', () => { if (location.hash !== '#conteudo') render(); });
 render();
