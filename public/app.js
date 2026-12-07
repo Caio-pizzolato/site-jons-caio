@@ -1,6 +1,7 @@
 import { shared } from './config.js';
 import { examples } from './examples.js';
 import { setPortraits } from './portraits.js';
+import { mountCommunity } from './community.js';
 import { play } from './game.js';
 
 const paths = {
@@ -11,6 +12,7 @@ const paths = {
   settings:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
   file:'<path d="M5 3h9l5 5v13H5z M14 3v6h5 M8 13h8m-8 4h8"/>',
+  chat:'<path d="M4 4h16v12H9l-5 4V4z M8 9h8m-8 3h5"/>',
   game:'<path d="M8 7h8c3 0 4 2 5 6l1 4c0 2-2 3-4 1l-3-3H9l-3 3c-2 2-4 1-4-1l1-4c1-4 2-6 5-6z M6 11h5m-2.5-2.5v5M16 11h.01m3 2h.01"/>'
 };
 const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[name] + '</svg>';
@@ -18,7 +20,7 @@ const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const kinds = {resumo:['Resumo','book',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
-const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena'};
+const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena',comunidade:'Comunidade'};
 const configured = Boolean(shared.url && shared.key);
 const dialog = $('#dialog');
 const content = $('#dialog-content');
@@ -27,7 +29,7 @@ const filters = {search:'',scope:'',type:''};
 let items = [];
 let scores = [];
 let solved = {};
-let client, session, profile, synced = false, disposeGame;
+let client, session, profile, synced = false, disposeView;
 let loading = configured;
 
 const notify = message => { $('#status').textContent = message; };
@@ -55,8 +57,8 @@ function showCards(target, entries) {
 }
 
 function render() {
-  disposeGame?.();
-  disposeGame = undefined;
+  disposeView?.();
+  disposeView = undefined;
   const page = currentRoute();
   $('#location').innerHTML = 'Espaço de estudos <span>/</span> ' + routes[page];
   document.querySelectorAll('[data-view]').forEach(link => {
@@ -74,9 +76,13 @@ function render() {
     if (button) button.onclick = account;
     return;
   }
+  if (page === 'comunidade') {
+    disposeView = mountCommunity(view,client,session.user.id);
+    return;
+  }
   if (page === 'jogo') {
     view.innerHTML = '<div class="page-heading"><h1>Arena</h1><p>Pilote um vaga-lume entre cristais e dispute o recorde.</p></div><div id="game"></div>';
-    disposeGame = play($('#game'), scores, canWrite(), saveScore, session.user.id);
+    disposeView = play($('#game'), scores, canWrite(), saveScore, session.user.id);
     return;
   }
 

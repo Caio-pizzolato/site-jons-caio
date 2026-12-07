@@ -4,7 +4,7 @@ Central de estudos com contas individuais. Materiais e respostas pertencem à co
 
 ## Ativar o Supabase
 
-1. Abra um projeto Supabase e execute `supabase.sql` no SQL Editor uma vez.
+1. Abra um projeto Supabase e execute `supabase.sql` e depois `community.sql` no SQL Editor, uma vez cada.
 2. Em Authentication, habilite novos cadastros e o provedor Email, desabilite **Confirm email** e deixe o login anônimo desabilitado. Defina a senha mínima de oito caracteres no provedor.
 3. Em `public/config.js`, preencha a URL HTTPS do projeto e a chave pública **publishable**. A chave secreta ou de serviço fica fora do código.
 4. Publique a atualização. Ao criar uma conta, escolha o nome de usuário e a senha. Depois, envie a foto e selecione o áudio padrão ou envie um MP3.
@@ -12,6 +12,10 @@ Central de estudos com contas individuais. Materiais e respostas pertencem à co
 O Supabase Auth usa um endereço interno derivado do nome de usuário. O cadastro atual não coleta e-mail real, por isso não oferece recuperação de senha por e-mail. Use um projeto Supabase dedicado ao site.
 
 Fotos JPG, PNG ou WebP podem ter até 250 KB. Áudios MP3 e arquivos de estudo podem ter até 1 MB cada. Quem já usou o modo local precisa recolocar os materiais na nova conta. Se o esquema compartilhado antigo já foi instalado, o novo SQL preserva as linhas antigas e retira seu acesso pela aplicação. A titularidade dessas linhas só pode ser atribuída por quem conhece sua origem.
+
+## Comunidade
+
+Contas com perfil completo podem conversar, enviar fotos de até 512 KB e reagir às mensagens. Mensagens, fotos e reações da Comunidade são visíveis aos demais participantes. Cada pessoa pode excluir as próprias mensagens.
 
 ## Publicar na Vercel
 

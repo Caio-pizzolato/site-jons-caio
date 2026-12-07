@@ -149,3 +149,13 @@ main{position:relative;isolation:isolate}
 @media(prefers-reduced-motion:reduce){
   .profile-portrait{left:var(--still-left);top:var(--still-top)}
 }
+.community{max-width:820px}
+.community .community-feed{display:grid;gap:10px;max-height:52dvh;overflow:auto;overscroll-behavior:contain;padding:3px 8px 3px 3px}
+.community .chat-message{background:#222539;border:1px solid var(--border);border-radius:12px;padding:12px;overflow-wrap:anywhere}
+.chat-message time{margin-left:10px;color:var(--muted);font-size:.8rem}
+.chat-message img{display:block;max-width:min(100%,360px);max-height:340px;object-fit:contain;border-radius:8px;margin-top:8px}
+.chat-message .reading{margin-top:6px;color:var(--ink)}
+.chat-reactions .button{min-height:34px;padding:5px 10px}
+.chat-reactions [aria-pressed="true"]{background:#3c315b;border-color:var(--purple)}
+.chat-composer .actions{justify-content:space-between;align-items:end;margin:0}
+.chat-file input{max-width:100%}
