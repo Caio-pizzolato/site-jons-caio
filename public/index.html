@@ -8,6 +8,7 @@
   <title>Estúdio de Estudos | Caio &amp; Jons</title>
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/portraits.js"></script>
 </head>
 <body>
   <a class="skip" href="#conteudo">Pular para o conteúdo</a>
@@ -18,17 +19,25 @@
       <a href="#biblioteca" data-view="biblioteca"><span data-icon="library"></span>Biblioteca</a>
       <a href="#exercicios" data-view="exercicios"><span data-icon="check"></span>Exercícios</a>
     <a href="#jogo" data-view="jogo"><span data-icon="game"></span>Arena</a></nav>
+    <button class="button portrait-toggle" id="portrait-toggle" type="button" aria-pressed="true">Rostos voadores</button>
     <button class="workspace" id="account" aria-label="Configurações do espaço de estudos"><span class="avatar">CJ</span><span>Caio &amp; Jons<small id="mode">Modo local</small></span><span data-icon="settings"></span></button>
   </aside>
   <main id="conteudo" tabindex="-1">
-    <div class="portrait-flight" aria-hidden="true">
-      <img src="/portrait.png" width="90" height="77" alt="">
-      <img class="portrait-second" src="/portrait-2.jpg" width="256" height="217" alt="">
-    </div>
     <header class="top"><p id="location">Espaço de estudos <span>/</span> Visão geral</p><button class="button primary" id="add"><span data-icon="plus"></span>Novo material</button></header>
     <div id="view"></div>
     <p class="status" id="status" role="status"></p>
   </main>
+  <div class="portrait-flight" role="group" aria-label="Fotos voadoras">
+    <button class="portrait" type="button" aria-label="Tocar Você vem almoçar? na primeira foto">
+      <img src="/portrait.png" width="90" height="77" alt="">
+    </button>
+    <button class="portrait portrait-second" type="button" aria-label="Tocar Você vem almoçar? na segunda foto">
+      <img src="/portrait-2.jpg" width="256" height="217" alt="">
+    </button>
+  </div>
+  <div class="portrait-stage" aria-hidden="true" hidden><img alt=""></div>
+  <audio id="portrait-audio" src="/voce-vem-almocar.mp3" preload="auto"></audio>
+  <p class="portrait-status" role="status" hidden></p>
   <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>
 </body>
 </html>
