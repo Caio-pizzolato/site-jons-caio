@@ -1,6 +1,7 @@
 import { createHash, createSign } from 'node:crypto';
 import * as Y from 'yjs';
 import { shared } from '../public/config.js';
+import { githubUserApi, personalGitHubToken, GitHubError } from './_github-user.js';
 
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
 const repoName = /^[a-z\d-]+\/[a-z\d_.-]+$/i;
@@ -130,7 +131,12 @@ export async function handlePublication(request) {
   const rooms = await supabase(token,'/rest/v1/code_rooms?select=id,owner_id,repo&id=eq.'+roomId);
   const room = rooms?.[0];
   assert(room?.owner_id===user.id && repoName.test(room.repo) && !['.','..'].includes(room.repo.split('/')[1]),403,'Somente o dono de um projeto vinculado pode publicar.');
-  const gh = await installationToken(room.repo,user.id);
+  const userToken = personalGitHubToken(request,user.id);
+  if (userToken) {
+    const repository = await githubUserApi(userToken,'/repos/'+room.repo);
+    assert(repository.permissions?.push,403,'Sua conta do GitHub precisa ter permissão de escrita neste repositório.');
+  }
+  const gh = userToken || await installationToken(room.repo,user.id);
   const files = await supabase(token,'/rest/v1/code_files?select=id,content&id=eq.'+fileId+'&room_id=eq.'+roomId);
   const file = files?.[0];
   assert(file,404,'Arquivo não encontrado no projeto.');
@@ -178,7 +184,7 @@ export default {
   async fetch(request) {
     try { return Response.json(await handlePublication(request),{headers}); }
     catch (error) {
-      const status = error instanceof ActionError ? error.status : 500;
+      const status = error instanceof ActionError || error instanceof GitHubError ? error.status : 500;
       return Response.json({error:status===500 ? 'Não foi possível concluir a publicação. Tente novamente.' : error.message},{status,headers});
     }
   }

@@ -23,16 +23,21 @@ O painel de estudos tem agenda, cartões de revisão e timer de foco. A bibliote
 
 O Estúdio de código tem projetos privados, árvore de arquivos, convites por nome de usuário e colaboração no mesmo arquivo via Yjs e Supabase Realtime. O editor oferece realce de sintaxe, busca e substituição, autocompletar, formatação, dobramento, seleção múltipla, cópia, download e diagnósticos de sintaxe. Para salvar, pressione Ctrl+S. Para buscar, pressione Ctrl+F.
 
-A importação lê arquivos de texto públicos de até 100 KB. A publicação pelo editor prepara um arquivo por pull request. Revise a comparação antes de criar a branch. O merge e as regras de proteção continuam no GitHub. Se o repositório estiver conectado à Vercel, o merge na branch de produção dispara o deploy conforme as configurações do projeto.
+A importação lê arquivos de texto públicos de até 100 KB. Uma conta GitHub vinculada também pode importar de seus repositórios privados autorizados. A publicação pelo editor prepara um arquivo por pull request. Revise a comparação antes de criar a branch. O merge e as regras de proteção continuam no GitHub. Se o repositório estiver conectado à Vercel, o merge na branch de produção dispara o deploy conforme as configurações do projeto.
 
-### Habilitar publicação pelo GitHub
+### GitHub por conta
 
-1. Registre e instale uma GitHub App apenas nos repositórios que você quer liberar. Dê permissões de leitura e escrita para **Contents** e **Pull requests** no repositório. Em organizações, a instalação pode exigir aprovação do administrador.
-2. Na Vercel, configure `GITHUB_APP_ID` com o identificador da app e `GITHUB_APP_PRIVATE_KEY` com a chave privada PEM. Guarde a chave nas variáveis do servidor.
-3. Configure `GITHUB_PUBLISH_GRANTS` como uma lista JSON com `userId` (UID da conta no Supabase), `repository` (dono/nome) e `installationId` (ID numérico da instalação da GitHub App).
-4. Faça um novo deploy, vincule o repositório ao projeto no Estúdio e abra um arquivo para revisar e publicar pelo editor.
+O painel **Meu GitHub** autoriza a conta pelo próprio GitHub. Cada participante instala a GitHub App apenas nos repositórios desejados e usa os repositórios com seus próprios privilégios. A sessão temporária da integração fica em cookie criptografado HttpOnly, vinculado ao UID do Estúdio, e expira em até oito horas. O botão **Desconectar** remove essa sessão do navegador.
 
-A publicação exige tanto ser dono do projeto no Estúdio quanto ter uma autorização explícita para o repositório no servidor. Tokens de instalação são gerados só para a operação, limitados ao repositório e mantidos fora do navegador.
+Para ativar em produção:
+
+1. Configure a GitHub App com **Contents** e **Pull requests** em leitura e escrita. Para permitir instalações de outras contas, mude a visibilidade da App para pública. Cada pessoa escolhe os seus repositórios durante a instalação.
+2. Registre `https://site-jons-caio.vercel.app/api/github-connect` como callback da App, mantendo a correspondência por URL exata.
+3. Configure `GITHUB_APP_CLIENT_ID` e `GITHUB_APP_CLIENT_SECRET` na Vercel e faça um novo deploy. O segredo fica nas variáveis privadas do servidor.
+4. Entre no Estúdio, abra **Código → Meu GitHub**, autorize o GitHub e vincule o repositório ao projeto. A API exige que o solicitante seja dono do projeto e que sua conta GitHub tenha escrita no destino.
+
+Opcionalmente, a publicação sem conexão individual aceita `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` e `GITHUB_PUBLISH_GRANTS`. A última variável é uma lista JSON com `userId` do Supabase, `repository` no formato dono/nome e `installationId`. O servidor restringe a operação ao repositório autorizado, e a chave privada fica nas variáveis da Vercel.
+
 
 ## Finodromo UFOP
 

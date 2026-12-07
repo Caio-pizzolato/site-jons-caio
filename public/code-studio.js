@@ -24,14 +24,22 @@ export async function githubFile(repo,path,ref) {
 export function mountCode(root,client,userId) {
   root.innerHTML = `<header class="page-heading tools-heading"><h1>Estúdio de código</h1><p>Crie um projeto privado, convide colegas e edite arquivos no mesmo espaço.</p></header>
     <section class="code-workspace" aria-label="Editor de código">
-      <aside class="code-sidebar"><h2>Projetos</h2><div id="room-list"></div>
+      <aside class="code-sidebar">
+      <details class="study-details github-account"><summary>Meu GitHub</summary>
+        <p class="meta" id="github-account-state">Conecte sua conta para usar seus repositórios.</p>
+        <div class="actions"><button class="button" id="github-connect" type="button">Conectar GitHub</button>
+          <button class="button" id="github-disconnect" type="button" hidden>Desconectar</button>
+          <a class="button" href="https://github.com/apps/estudio-pessoal-publicador/installations/new" target="_blank" rel="noopener noreferrer">Autorizar repositórios</a>
+        </div>
+      </details>
+      <h2>Projetos</h2><div id="room-list"></div>
         <details class="study-details"><summary>Criar projeto</summary>
           <form id="room-create"><label>Nome<input name="title" required maxlength="100"></label><label>Repositório GitHub<input name="repo" placeholder="dono/repositório" maxlength="120"></label><button class="button primary" type="submit">Criar projeto</button></form>
         </details>
         <div id="room-tools" hidden><h2>Arquivos</h2><div id="file-list"></div>
           <details class="study-details"><summary>Novo arquivo</summary><form id="file-create"><label>Nome<input name="name" required maxlength="120" placeholder="index.js"></label><button class="button" type="submit">Adicionar arquivo</button></form></details>
-          <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import"><label>Repositório público<input name="repo" required maxlength="120" placeholder="dono/repositório"></label><label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
-          <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form"><label>Repositório<input name="repo" placeholder="dono/repositório" maxlength="120"></label><button class="button" type="submit">Salvar vínculo</button></form></details>
+          <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import"><label>Repositório<input name="repo" required maxlength="120" placeholder="dono/repositório"></label><label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
+          <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form"><label>Repositório<input name="repo" placeholder="dono/repositório" maxlength="120"></label><label id="github-repo-picker" hidden>Selecionar repositório autorizado<select id="github-repos"><option value="">Selecione um repositório</option></select></label><button class="button" type="submit">Salvar vínculo</button></form></details>
           <details class="study-details" id="invite-tools" hidden><summary>Convidar colega</summary><form id="room-invite"><label>Nome de usuário<input name="username" required maxlength="24"></label><button class="button" type="submit">Convidar</button></form><button class="button" id="room-delete" type="button">Excluir projeto</button></details>
         </div>
       </aside>
@@ -76,6 +84,7 @@ export function mountCode(root,client,userId) {
   const publishForm = find('#publish-form');
   const publishStatus = find('#publish-status');
   let editor, publishApproval;
+  let githubConnected = false;
   let editorPromise;
   const loadEditor = () => editorPromise ||= import('./editor-assets/editor.js').then(({createEditor}) => {
     if (disposed) return;
@@ -253,9 +262,10 @@ export function mountCode(root,client,userId) {
 
   wireForm(find('#repo-import'),status,async data => {
     const roomId = room.id;
-    const file = await githubFile(data.get('repo').trim(),data.get('path').trim(),data.get('ref').trim());
+    const repo = data.get('repo').trim(), path = data.get('path').trim(), ref = data.get('ref').trim();
+    const file = githubConnected ? await requestGitHub('/api/github-connect',{action:'import',repo,path,ref}) : await githubFile(repo,path,ref);
     await addFile(roomId,file.name,file.content);
-    status.textContent = 'Arquivo público importado para o projeto.';
+    status.textContent = 'Arquivo importado para o projeto.';
   });
 
   wireForm(find('#room-invite'),status,async data => {
@@ -316,10 +326,10 @@ export function mountCode(root,client,userId) {
     setTimeout(() => URL.revokeObjectURL(url),10000);
   };
 
-  async function requestPublication(body) {
+  async function requestGitHub(route,body) {
     const {session} = checked(await client.auth.getSession());
     if (!session) throw Error('Entre novamente para publicar.');
-    const response = await fetch('/api/github-publish',{
+    const response = await fetch(route,{
       method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
       body:JSON.stringify(body)
     });
@@ -327,6 +337,57 @@ export function mountCode(root,client,userId) {
     if (!response.ok) throw Error(result.error || 'Não foi possível publicar.');
     return result;
   }
+
+  const githubLabel = find('#github-account-state');
+  const connect = find('#github-connect');
+  const disconnect = find('#github-disconnect');
+  const picker = find('#github-repo-picker');
+  const repositories = find('#github-repos');
+  const oauthResult = new URL(location.href).searchParams.get('github');
+
+  async function updateGitHub() {
+    const account = await requestGitHub('/api/github-connect',{action:'status'});
+    if (disposed) return;
+    githubConnected = account.connected;
+    connect.hidden = githubConnected;
+    disconnect.hidden = !githubConnected;
+    picker.hidden = !githubConnected;
+    githubLabel.textContent = githubConnected ? 'Conectado como ' + account.login : 'Conecte sua conta para usar seus repositórios.';
+    if (!githubConnected) return;
+    const {repositories:choices} = await requestGitHub('/api/github-connect',{action:'repositories'});
+    const writable = choices.filter(repo => repo.push);
+    repositories.replaceChildren(new Option('Selecione um repositório',''));
+    writable.forEach(repo => repositories.add(new Option(repo.name + (repo.private ? ' · privado' : ''),repo.name)));
+    if (!writable.length) githubLabel.textContent += ' · autorize pelo menos um repositório no GitHub.';
+  }
+
+  repositories.onchange = () => {
+    if (repositories.value) find('#repo-link-form').elements.repo.value = repositories.value;
+  };
+  connect.onclick = async () => {
+    connect.disabled = true;
+    try {
+      const result = await requestGitHub('/api/github-connect',{action:'start'});
+      location.assign(result.url);
+    } catch (error) { githubLabel.textContent = error.message; }
+    finally { connect.disabled = false; }
+  };
+  disconnect.onclick = async () => {
+    disconnect.disabled = true;
+    try { await requestGitHub('/api/github-connect',{action:'disconnect'}); await updateGitHub(); }
+    catch (error) { githubLabel.textContent = error.message; }
+    finally { disconnect.disabled = false; }
+  };
+
+  updateGitHub().then(() => {
+    if (oauthResult === 'erro') githubLabel.textContent = 'A autorização não foi concluída. Tente novamente.';
+    if (oauthResult) {
+      const clean = new URL(location.href);
+      clean.searchParams.delete('github');
+      history.replaceState(null,'',clean);
+      find('.github-account').open = true;
+    }
+  }).catch(error => { githubLabel.textContent = error.message; });
 
   publishDialog.querySelector('.close').onclick = () => publishDialog.close();
   publishForm.addEventListener('input',() => {
@@ -347,7 +408,7 @@ export function mountCode(root,client,userId) {
   wireForm(publishForm,publishStatus,async data => {
     const candidate = {roomId:room.id,fileId:current.id,path:data.get('path').trim(),title:data.get('title').trim()};
     await live.flush();
-    const review = await requestPublication({action:'review',...candidate});
+    const review = await requestGitHub('/api/github-publish',{action:'review',...candidate});
     if (review.after !== editor.read()) throw Error('Ainda há mudanças por sincronizar. Tente revisar novamente em instantes.');
     publishApproval = {...candidate,reference:review.reference};
     find('#publish-before').textContent = review.before ?? 'Arquivo novo';
@@ -364,7 +425,7 @@ export function mountCode(root,client,userId) {
     button.disabled = true;
     try {
       await live.flush();
-      const result = await requestPublication({action:'publish',...approval});
+      const result = await requestGitHub('/api/github-publish',{action:'publish',...approval});
       publishApproval = undefined;
       find('#publish-review').hidden = true;
       const link = dom('a','button','Abrir pull request');
