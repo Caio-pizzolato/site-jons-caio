@@ -1,0 +1,33 @@
+@font-face{
+  font-family:"JetBrains Mono";src:url('/editor-assets/jetbrains-mono.woff2') format('woff2');font-weight:400;font-style:normal;font-display:swap
+}
+:root{
+  --studio-code-font:"JetBrains Mono",Consolas,ui-monospace,monospace;
+  --studio-code-bg:#202124;
+  --studio-code-text:#d4d9e1;
+}
+:root[data-code-background="classic"]{--studio-code-bg:#2b2b2b}
+:root[data-code-background="midnight"]{--studio-code-bg:#151d2a}
+:root[data-code-background="black"]{--studio-code-bg:#111214}
+.studio-syntax-keyword{color:#ffab63}
+.studio-syntax-string{color:#a6c879}
+.studio-syntax-number{color:#86c3ee}
+.studio-syntax-comment{color:#a1a6af;font-style:italic}
+.studio-syntax-function{color:#f3d285}
+.studio-syntax-type{color:#94cce7}
+.studio-syntax-member{color:#d2a7ea}
+.studio-syntax-link{color:#9bc4f5}
+.studio-syntax-invalid{color:#ff9c9d}
+.code-mirror .cm-scroller,.workspace-terminal :is(pre,input,textarea),.publish-sides pre,
+.book-code,.book-reader-code,.book-code-input,.code-intelligence-tooltip,.book-reading-paper :is(code,pre),
+.book-reading-page :is(code,pre),.book-writing code{
+  font-family:var(--studio-code-font);
+}
+.code-mirror>.cm-editor,.code-surface,.code-mirror .cm-gutters,.workspace-terminal pre,.publish-sides pre,
+.book-reading-paper pre.book-code,.book-reading-paper .book-rich-text pre,.book-reading-page pre.book-code,
+.book-reading-page .book-rich-text pre,.book-editor-screen .book-block-editor textarea.book-code-input{
+  background:var(--studio-code-bg);color:var(--studio-code-text)
+}
+.book-editor-screen .book-edit-code .book-block-heading,.book-editor-screen .book-code-input{font-family:var(--studio-code-font)}
+.book-editor-screen .book-block-editor textarea.book-code-input{background:var(--studio-code-bg)!important}
+#code-background{min-height:32px;padding:3px 8px;max-width:150px;font-size:.78rem;flex:none}

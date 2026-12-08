@@ -25,6 +25,9 @@ await build({
 });
 
 const nativeRoot = 'public/editor-assets/native';
+const fontRoot = 'node_modules/@fontsource/jetbrains-mono';
+await copyFile(fontRoot+'/files/jetbrains-mono-latin-400-normal.woff2','public/editor-assets/jetbrains-mono.woff2');
+await copyFile(fontRoot+'/LICENSE','public/editor-assets/jetbrains-mono-license.txt');
 const ruffRoot = 'public/editor-assets/ruff';
 await mkdir(ruffRoot,{recursive:true});
 for (const name of ['ruff_wasm.js','ruff_wasm_bg.wasm','LICENSE']) {

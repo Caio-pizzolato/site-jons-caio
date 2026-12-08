@@ -2,6 +2,7 @@ import { checked, dom, labelButton, wireForm } from './tool-ui.js';
 import { openLiveFile, readWorkspaceFile, readWorkspaceFiles } from './code-live.js';
 import { createCompilerDiagnostics, mountTerminal } from './workspace-terminal.js';
 import { createLanguageTools } from './code-language-tools.js';
+import { connectCodeBackground } from './code-appearance.js';
 import { icon, iconNode } from './icons.js';
 import { fileGlyph, folderGlyph } from './explorer-icons.js';
 import { cleanRemovedAssets, editableUpload, imagePreviewType, readAsset, uploadAsset } from './code-assets.js';
@@ -94,6 +95,7 @@ export function mountCode(root,client,userId,addToBook) {
       <div class="code-main"><div class="code-header"><div><strong id="code-title">Escolha um projeto</strong><p class="meta" id="code-meta"></p></div><a class="button" id="repo-link" target="_blank" rel="noopener noreferrer" hidden>Ver no GitHub</a></div>
         <div id="editor-tools" hidden>
           <div class="actions code-actions">
+            <select id="code-background" aria-label="Fundo do código" title="Fundo do código"></select>
             <button class="button primary" id="code-run" type="button">${icon('play')} Executar</button>
             <button class="button" id="code-check" type="button">${icon('list-checks')} Verificar código</button>
             <button class="button" id="code-undo" type="button" title="Desfazer (Ctrl+Z)" disabled>${icon('undo-2')} Desfazer</button>
@@ -187,6 +189,7 @@ export function mountCode(root,client,userId,addToBook) {
     </dialog>`;
 
   const find = selector => root.querySelector(selector);
+  connectCodeBackground(find('#code-background'));
   const status = find('.code-main .status');
   const surface = find('#code-editor');
   const publishDialog = find('.publish-dialog');
@@ -1378,8 +1381,16 @@ export function mountCode(root,client,userId,addToBook) {
     const review = await requestGitHub('/api/github-publish',{action:'review',...candidate});
     if (review.after !== editor.read()) throw Error('Ainda há mudanças por sincronizar. Tente revisar novamente em instantes.');
     publishApproval = {...candidate,reference:review.reference};
-    find('#publish-before').textContent = review.before ?? 'Arquivo novo';
-    find('#publish-after').textContent = review.after;
+    const before = find('#publish-before');
+    const after = find('#publish-after');
+    const language = candidate.path.split('.').at(-1);
+    before.textContent = review.before ?? 'Arquivo novo';
+    after.textContent = review.after;
+    void import('./editor-assets/editor.js').then(({colorCode}) => {
+      if (publishApproval?.reference !== review.reference) return;
+      if (review.before != null) colorCode(before,review.before,language);
+      colorCode(after,review.after,language);
+    }).catch(() => {});
     find('#publish-target').textContent = room.repo + ' · ' + review.base + ' · ' + candidate.path;
     find('#publish-review').hidden = false;
     publishStatus.textContent = '';

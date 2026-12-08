@@ -172,9 +172,22 @@ function insertOption(type, action) {
 
 export function bookText(value, formatted = false) {
   const section = dom('div',formatted ? 'book-rich-text' : 'reading');
-  if (formatted) section.innerHTML = formatBookText(value);
+  if (formatted) {
+    section.innerHTML = formatBookText(value);
+    for (const code of section.querySelectorAll('pre > code[class^="language-"]')) {
+      void decorateCode(code,code.textContent,code.className.slice(9));
+    }
+  }
   else section.textContent = value || '';
   return section;
+}
+
+async function decorateCode(node,source,language,numbered=false) {
+  if (!language) return;
+  try {
+    const {colorCode} = await import('./editor-assets/editor.js');
+    colorCode(node,source,language,numbered);
+  } catch { /* Plain code remains readable. */ }
 }
 
 function move(group, direction) {
@@ -734,6 +747,7 @@ function renderBlock(block, key) {
     });
     pre.append(code);
     section.append(pre);
+    void decorateCode(code,block.body,block.language,true);
   } else if (block.type === 'attachment') {
     if (block.body) section.append(dom('p','reading',block.body));
     if (typeof block.data !== 'string') return section;

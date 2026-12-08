@@ -14,6 +14,7 @@ import { mountCode } from './code-studio.js';
 import { mountFinodromo } from './finodromo.js';
 import { play } from './game.js';
 import './studio-effects.js';
+import './code-appearance.js';
 
 const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));

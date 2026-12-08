@@ -4,7 +4,7 @@ import { workspaceCompletion } from './workspace-completion.js';
 import { Annotation, Compartment, EditorState, Prec, StateEffect, Transaction } from '@codemirror/state';
 import { hoverTooltip, keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
-import { ensureSyntaxTree, indentRange, indentUnit, syntaxTree } from '@codemirror/language';
+import { ensureSyntaxTree, indentRange, indentUnit, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { closeSearchPanel, openSearchPanel, search } from '@codemirror/search';
 import { forceLinting, linter, lintGutter, openLintPanel } from '@codemirror/lint';
 import { javascript } from '@codemirror/lang-javascript';
@@ -16,7 +16,7 @@ import { css } from '@codemirror/lang-css';
 import { json, jsonParseLinter } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 import { sql } from '@codemirror/lang-sql';
-import { oneDark } from '@codemirror/theme-one-dark';
+import { paintCode, studioEditorTheme, studioSyntax } from './code-palette.js';
 import { parse } from 'acorn';
 
 const modes = {
@@ -45,6 +45,12 @@ const modes = {
   sql: ['SQL', sql]
 };
 const jsFormat=() => Promise.all([import('prettier/plugins/babel'),import('prettier/plugins/estree')]);
+export function colorCode(container,source,language,numbered=false) {
+  const label = (language || '').trim().toLowerCase().replace(/^\./,'');
+  const aliases = {javascript:'js',typescript:'ts',python:'py','c++':'cpp','c/c++':'cpp',markdown:'md',sqlite:'sql'};
+  const mode = modes[Object.hasOwn(aliases,label) ? aliases[label] : label];
+  paintCode(container,source,mode?.[1]?.().language.parser,numbered);
+}
 const formatPlugins = {
   babel:jsFormat,json:jsFormat,
   typescript:() => Promise.all([import('prettier/plugins/typescript'),import('prettier/plugins/estree')]),
@@ -359,7 +365,7 @@ export function createEditor(parent, callbacks) {
 
   function baseExtensions() {
     return [
-      basicSetup,oneDark,EditorState.phrases.of(phrases),
+      basicSetup,studioEditorTheme,syntaxHighlighting(studioSyntax),EditorState.phrases.of(phrases),
       autocompletion({activateOnTypingDelay:120,interactionDelay:0,maxRenderedOptions:8}),
       EditorState.languageData.of(() => [{autocomplete:smartCompletion}]),language.of(modes[extension]?.[1]() || []),
       hoverTooltip((_view,position) => hover(position),{hoverTime:350}),
