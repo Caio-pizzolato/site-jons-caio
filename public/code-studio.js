@@ -1,6 +1,7 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
 import { openLiveFile, readWorkspaceFile, readWorkspaceFiles } from './code-live.js';
 import { mountTerminal } from './workspace-terminal.js';
+import { createLanguageTools } from './code-language-tools.js';
 import { icon, iconNode } from './icons.js';
 import { fileGlyph, folderGlyph } from './explorer-icons.js';
 import { cleanRemovedAssets, editableUpload, imagePreviewType, readAsset, uploadAsset } from './code-assets.js';
@@ -98,6 +99,7 @@ export function mountCode(root,client,userId,addToBook) {
             <button class="button" id="code-save" type="button" title="Salvar">${icon('save')} <span class="code-tool-label">Salvar</span></button>
             <button class="button" id="code-format" type="button" title="Formatar">${icon('braces')} <span class="code-tool-label">Formatar</span></button>
             <button class="button" id="code-problems" type="button" title="Problemas">${icon('circle-help')} <span class="code-tool-label">Problemas</span></button>
+            <button class="button" id="code-intelligence" type="button" title="Ferramentas de linguagem">${icon('command')} <span class="code-tool-label">Ferramentas de linguagem</span></button>
             <button class="button" id="code-search" type="button" title="Buscar">${icon('search')} <span class="code-tool-label">Buscar</span></button>
             <button class="button" id="code-wrap" type="button" aria-pressed="false" title="Quebrar linhas">${icon('list-minus')} <span class="code-tool-label">Quebrar linhas</span></button>
             <button class="button" id="code-copy" type="button" title="Copiar">${icon('copy')} <span class="code-tool-label">Copiar</span></button>
@@ -191,6 +193,26 @@ export function mountCode(root,client,userId,addToBook) {
   let editor, publishApproval;
   let githubConnected = false;
   let editorPromise;
+  const intelligence = createLanguageTools(() => readWorkspaceFiles(client,room.id,current && live ? {id:current.id,content:live.value()} : undefined));
+  const codeChoices = dom('dialog','code-intelligence-dialog');
+  codeChoices.setAttribute('aria-labelledby','code-intelligence-title');
+  root.append(codeChoices);
+  function chooseAction(title,actions) {
+    const heading = dom('h2','',title);
+    heading.id = 'code-intelligence-title';
+    const choices = dom('div','code-intelligence-choices');
+    for (const action of actions) choices.append(labelButton(action.title,() => {
+      codeChoices.close();
+      action.run();
+      editor?.focus();
+    }));
+    const cancel = labelButton('Cancelar',() => codeChoices.close());
+    codeChoices.replaceChildren(heading,choices,cancel);
+    if (!codeChoices.open) codeChoices.showModal();
+  }
+  const projectKey = () => JSON.stringify(files.filter(file => !file.asset_key).map(file =>
+    [file.name,file.id === current?.id ? null : file.revision]));
+  let lastAnalysisRefresh = 0;
   const loadEditor = () => editorPromise ||= import('./editor-assets/editor.js').then(({createEditor}) => {
     if (disposed) return;
     editor = createEditor(surface,{
@@ -199,6 +221,19 @@ export function mountCode(root,client,userId,addToBook) {
       undo:() => live?.undo(),
       redo:() => live?.redo(),
       projectPaths:() => files.filter(file => !file.asset_key).map(file => file.name),
+      intelligence:(action,path,source,position,extra) => room && current && live
+        ? intelligence.request(room.id,Math.floor(Date.now()/45000)+projectKey(),action,path,source,position,extra)
+        : Promise.resolve(null),
+      notice:message => { if (!disposed) status.textContent = message; },
+      choose:chooseAction,
+      navigate:async target => {
+        const file = files.find(file => file.name === target.path && !file.asset_key);
+        if (!file) return;
+        try {
+          await openFile(file);
+          if (current?.id === file.id) editor.reveal(target.from,target.to);
+        } catch (error) { report(error); }
+      },
       renameFile:name => { if (current) openRename(current.name,current.id,name); },
       position:(line,column) => { find('#code-position').textContent = 'Ln ' + line + ', Col ' + column; }
     });
@@ -243,7 +278,12 @@ export function mountCode(root,client,userId,addToBook) {
     }
   });
   find('#code-run').onclick = () => terminal.command('run');
-  find('#code-check').onclick = () => terminal.command('check');
+  find('#code-check').onclick = () => {
+    if (/\.(?:html?|css|jsonc?|md)$/i.test(current?.name || '')) {
+      editor.refreshIntelligence();
+      editor.problems();
+    } else terminal.command('check');
+  };
   terminalButton.onclick = () => terminal.toggle();
 
 
@@ -718,6 +758,7 @@ export function mountCode(root,client,userId,addToBook) {
       client.from('code_folders').select('name').eq('room_id',roomId).order('name').limit(500).then(checked)
     ]);
     if (disposed || room?.id !== roomId || request !== filesRequest) return;
+    const previousProject = projectKey();
     files = result;
     savedFolders = folders;
     const updated = current && files.find(file => file.id === current.id);
@@ -732,6 +773,10 @@ export function mountCode(root,client,userId,addToBook) {
       resetOpenFile(true);
       showFilePath(room.title);
       status.textContent = 'O arquivo aberto foi excluído do projeto.';
+    }
+    if (live && (projectKey() !== previousProject || Date.now()-lastAnalysisRefresh >= 45000)) {
+      lastAnalysisRefresh = Date.now();
+      editor.refreshIntelligence();
     }
     explorer();
   }
@@ -841,6 +886,7 @@ export function mountCode(root,client,userId,addToBook) {
     files = [];
     savedFolders = [];
     terminal.reset();
+    intelligence.close();
     closeMenu();
     cancelEntry(false);
     clearDrop();
@@ -1026,6 +1072,11 @@ export function mountCode(root,client,userId,addToBook) {
   find('#code-save').onclick = () => live?.flush();
   find('#code-search').onclick = () => editor.search();
   find('#code-problems').onclick = () => editor.problems();
+  find('#code-intelligence').onclick = () => chooseAction('Ferramentas de linguagem',[
+    {title:'Ir até a definição · F12',run:() => editor.definition()},
+    {title:'Encontrar referências · Shift+F12 · JavaScript e TypeScript',run:() => editor.references()},
+    {title:'Correções rápidas · Ctrl+.',run:() => editor.quickFix()}
+  ]);
   find('#code-wrap').onclick = event => event.currentTarget.setAttribute('aria-pressed',String(editor.wrap()));
   find('#code-format').onclick = async () => {
     try { status.textContent = await editor.format(); }
@@ -1256,5 +1307,5 @@ export function mountCode(root,client,userId,addToBook) {
 
   roomList().catch(report);
   void cleanup(true).catch(() => {});
-  return () => { disposed = true; document.removeEventListener('pointerdown',outsideMenu); clearInterval(watch); terminal.close(); live?.close(); clearPreview(); editor?.destroy(); };
+  return () => { disposed = true; document.removeEventListener('pointerdown',outsideMenu); clearInterval(watch); terminal.close(); intelligence.close(); live?.close(); clearPreview(); editor?.destroy(); };
 }

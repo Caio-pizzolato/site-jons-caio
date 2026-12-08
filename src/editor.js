@@ -1,10 +1,10 @@
 import { EditorView, basicSetup } from 'codemirror';
-import { acceptCompletion, autocompletion } from '@codemirror/autocomplete';
+import { acceptCompletion, autocompletion, snippet, startCompletion } from '@codemirror/autocomplete';
 import { workspaceCompletion } from './workspace-completion.js';
 import { Annotation, Compartment, EditorState, Prec, StateEffect, Transaction } from '@codemirror/state';
-import { keymap } from '@codemirror/view';
+import { hoverTooltip, keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
-import { ensureSyntaxTree, indentRange, indentUnit } from '@codemirror/language';
+import { ensureSyntaxTree, indentRange, indentUnit, syntaxTree } from '@codemirror/language';
 import { closeSearchPanel, openSearchPanel, search } from '@codemirror/search';
 import { forceLinting, linter, lintGutter, openLintPanel } from '@codemirror/lint';
 import { javascript } from '@codemirror/lang-javascript';
@@ -22,18 +22,25 @@ import { parse } from 'acorn';
 const modes = {
   js: ['JavaScript', javascript, 'babel'],
   mjs: ['JavaScript', javascript, 'babel'],
+  cjs: ['JavaScript', javascript, 'babel'],
   jsx: ['JSX', () => javascript({jsx:true}), 'babel'],
   ts: ['TypeScript', () => javascript({typescript:true}), 'typescript'],
   tsx: ['TSX', () => javascript({typescript:true,jsx:true}), 'typescript'],
+  mts: ['TypeScript', () => javascript({typescript:true}), 'typescript'],
+  cts: ['TypeScript', () => javascript({typescript:true}), 'typescript'],
   py: ['Python', python],
   java: ['Java', java],
   c: ['C', cpp],
   h: ['C/C++', cpp],
   cpp: ['C++', cpp],
+  cc: ['C++', cpp],
+  cxx: ['C++', cpp],
   hpp: ['C++', cpp],
   html: ['HTML', html, 'html'],
+  htm: ['HTML', html, 'html'],
   css: ['CSS', css, 'css'],
   json: ['JSON', json, 'json'],
+  jsonc: ['JSON com comentários', () => javascript(), 'json'],
   md: ['Markdown', markdown, 'markdown'],
   sql: ['SQL', sql]
 };
@@ -91,7 +98,7 @@ function validate(view,extension,filename,onRename) {
       return [diagnostic(pos,Math.min(pos+1,source.length),error.message)];
     }
   }
-  if (!modes[extension] || extension === 'md') return [];
+  if (!modes[extension] || extension === 'md' || extension === 'jsonc') return [];
   const tree = ensureSyntaxTree(state,state.doc.length,120);
   const errors = [];
   tree?.iterate({enter(node) {
@@ -116,11 +123,129 @@ export function createEditor(parent, callbacks) {
   let spaces = 2;
   let documentVersion = 0;
   let workspaceProblems = [];
+  let languageProblems = [];
+  let analysisTimer;
+  let destroyed = false;
 
   const view = new EditorView({
     parent,
     extensions:baseExtensions()
   });
+  const intelligence = (action,position=0,extra,source=view.state.doc.toString()) =>
+    callbacks.intelligence?.(action,path,source,position,extra) || Promise.resolve(null);
+  function analyze() {
+    clearTimeout(analysisTimer);
+    const version = documentVersion;
+    analysisTimer = setTimeout(async () => {
+      try {
+        const issues = await intelligence('diagnostics');
+        if (destroyed || version !== documentVersion || !issues) return;
+        languageProblems = issues.map(issue => {
+          const from = Math.min(view.state.doc.length,issue.start);
+          const to = Math.min(view.state.doc.length,from+Math.max(1,issue.length));
+          return {...diagnostic(from,to,issue.message),severity:issue.severity,source:issue.language,
+            actions:issue.code == null ? undefined : [{name:'Correções…',apply:() => corrections(issue)}]};
+        });
+        refreshProblems();
+      } catch {}
+    },440);
+  }
+  function refreshProblems() {
+    view.dispatch({effects:refreshDiagnostics.of(null)});
+    forceLinting(view);
+  }
+  function applyEdits(edits) {
+    if (!edits.length || view.state.readOnly) return;
+    view.dispatch({changes:[...edits].sort((a,b)=>a.from-b.from || a.to-b.to),userEvent:'input.complete'});
+  }
+  async function corrections(issue) {
+    const version = documentVersion;
+    try {
+      const fixes = await intelligence('fix',issue.start,{end:issue.start+issue.length,code:issue.code});
+      if (destroyed || version !== documentVersion) return;
+      if (!fixes?.length) { callbacks.notice?.('Nenhuma correção automática para este problema.'); return; }
+      callbacks.choose?.('Correções rápidas',fixes.map(fix => ({
+        title:fix.title,run:() => {
+          if (version !== documentVersion) { callbacks.notice?.('O arquivo mudou. Abra as correções novamente.'); return; }
+          applyEdits(fix.edits);
+        }
+      })));
+    } catch { callbacks.notice?.('Não foi possível carregar as correções.'); }
+  }
+  function localDefinition(position) {
+    const word = view.state.wordAt(position);
+    if (!word) return null;
+    const name = view.state.sliceDoc(word.from,word.to);
+    let declaration;
+    syntaxTree(view.state).iterate({enter(node) {
+      if (!declaration && /^(VariableDefinition|Definition|TypeDefinition)$/.test(node.name) &&
+          view.state.sliceDoc(node.from,node.to) === name) {
+        declaration = {path,from:node.from,to:node.to};
+      }
+    }});
+    return declaration;
+  }
+  async function navigateSymbol(action='definition') {
+    const version = documentVersion;
+    const position = view.state.selection.main.head;
+    let result;
+    try { result = await intelligence(action,position); } catch {}
+    if (destroyed || version !== documentVersion) return;
+    const targets = result?.length ? result : action === 'definition' ? [localDefinition(position)].filter(Boolean) : [];
+    if (targets.length > 1) callbacks.choose?.(action === 'definition' ? 'Definições encontradas' : 'Referências encontradas',
+      targets.map(target => ({title:target.path+' · posição '+(target.from+1),run:() => callbacks.navigate?.(target)})));
+    else if (targets.length) callbacks.navigate?.(targets[0]);
+    else callbacks.notice?.(action === 'definition' ? 'Definição não encontrada no projeto.' : 'Nenhuma referência do serviço de linguagem.');
+  }
+  function quickFix() {
+    const position = view.state.selection.main.head;
+    const issue = [...languageProblems,...validate(view,extension,filename,callbacks.renameFile)]
+      .find(problem => problem.from <= position && problem.to >= position && problem.actions?.length);
+    if (issue) issue.actions[0].apply(view,issue.from,issue.to);
+    else openLintPanel(view);
+  }
+  async function smartCompletion(context) {
+    const fallback = completion(context);
+    const token = context.matchBefore(/[\p{L}\p{N}_$-]+/u);
+    if (!context.explicit && !token && !/[.<:"'\/#-]$/.test(context.state.sliceDoc(Math.max(0,context.pos-1),context.pos))) return fallback;
+    const version = documentVersion;
+    let entries;
+    try { entries = await intelligence('complete',context.pos,undefined,context.state.doc.toString()); }
+    catch { return fallback; }
+    if (context.aborted || destroyed || version !== documentVersion) return null;
+    if (!entries?.length) return fallback;
+    const options = entries.map(entry => ({
+      label:entry.label,detail:entry.detail,type:entry.type,
+      apply(editor,option,from,to) {
+        if (version !== documentVersion) return;
+        const range = entry.range || {from,to};
+        if (entry.snippet) {
+          snippet(entry.insert.replace(/\$([0-9]+)/g,'${$1}'))(editor,option,range.from,range.to);
+        } else if (entry.autoImport) {
+          void intelligence('import',context.pos,entry.autoImport).then(edits => {
+            if (!destroyed && version === documentVersion) applyEdits([...(edits || []),{...range,insert:entry.insert}]);
+          }).catch(() => { if (!destroyed && version === documentVersion) applyEdits([{...range,insert:entry.insert}]); });
+        } else applyEdits([{...range,insert:entry.insert}]);
+      }
+    }));
+    if (/^(py|java|c|cc|cpp|cxx|h|hpp|sql)$/.test(extension) && fallback?.from === (token?.from ?? context.pos)) {
+      const labels = new Set(options.map(option => option.label));
+      options.push(...fallback.options.filter(option => !labels.has(option.label)));
+    }
+    return {from:token?.from ?? context.pos,options};
+  }
+  async function hover(position) {
+    const version = documentVersion;
+    let info;
+    try { info = await intelligence('hover',position); } catch {}
+    if (!info?.text || destroyed || version !== documentVersion) return null;
+    return {pos:info.from,end:info.to,above:true,create() {
+      const dom = document.createElement('pre');
+      dom.className = 'code-intelligence-tooltip';
+      dom.textContent = info.text;
+      return {dom};
+    }};
+  }
 
   function replace(value,selection) {
     const old = view.state.doc.toString();
@@ -139,6 +264,7 @@ export function createEditor(parent, callbacks) {
     path = nextPath;
     documentVersion++;
     workspaceProblems = [];
+    languageProblems = [];
     filename = path.split('/').at(-1);
     extension = filename.includes('.') ? filename.split('.').at(-1).toLowerCase() : '';
     spaces = ['py','java','c','h','cpp','hpp'].includes(extension) ? 4 : 2;
@@ -152,6 +278,7 @@ export function createEditor(parent, callbacks) {
         doc:value,
         extensions:baseExtensions()
       }));
+      analyze();
       return mode?.[0] || 'Texto';
     },
     rename(name) {
@@ -162,19 +289,29 @@ export function createEditor(parent, callbacks) {
         refreshDiagnostics.of(null)
       ]});
       forceLinting(view);
+      analyze();
       return mode?.[0] || 'Texto';
     },
-    hide() { view.dispatch({effects:editable.reconfigure(EditorState.readOnly.of(true))}); },
+    hide() { clearTimeout(analysisTimer); documentVersion++; view.dispatch({effects:editable.reconfigure(EditorState.readOnly.of(true))}); },
     set:replace,
     read:() => view.state.doc.toString(),
     selection:() => [view.state.selection.main.anchor,view.state.selection.main.head],
     focus:() => view.focus(),
+    refreshIntelligence:analyze,
+    reveal(from,to=from) {
+      const end = view.state.doc.length;
+      view.dispatch({selection:{anchor:Math.min(end,from),head:Math.min(end,to)},scrollIntoView:true});
+      view.focus();
+    },
     paste(value) {
       view.dispatch(view.state.replaceSelection(value),{userEvent:'input.paste',scrollIntoView:true});
       view.focus();
     },
     search:() => openSearchPanel(view),
     problems:() => openLintPanel(view),
+    definition:() => navigateSymbol(),
+    references:() => navigateSymbol('references'),
+    quickFix,
     setWorkspaceProblems(issues) {
       workspaceProblems = issues.flatMap(issue => {
         const doc = view.state.doc;
@@ -207,17 +344,23 @@ export function createEditor(parent, callbacks) {
       if (value !== source) view.dispatch({changes:{from:0,to:source.length,insert:value}});
       return 'Arquivo formatado';
     },
-    destroy:() => view.destroy()
+    destroy:() => { destroyed = true; clearTimeout(analysisTimer); view.destroy(); }
   };
 
   function baseExtensions() {
     return [
       basicSetup,oneDark,EditorState.phrases.of(phrases),
       autocompletion({activateOnTypingDelay:120,interactionDelay:0,maxRenderedOptions:8}),
-      EditorState.languageData.of(() => [{autocomplete:completion}]),language.of(modes[extension]?.[1]() || []),
+      EditorState.languageData.of(() => [{autocomplete:smartCompletion}]),language.of(modes[extension]?.[1]() || []),
+      hoverTooltip((_view,position) => hover(position),{hoverTime:350}),
       wrapping.of(wrap ? EditorView.lineWrapping : []),indentation.of(indentUnit.of(' '.repeat(spaces))),
       editable.of(EditorState.readOnly.of(false)),search({top:true}),lintGutter(),
-      linter(view => [...validate(view,extension,filename,callbacks.renameFile),...workspaceProblems],{
+      linter(view => {
+        const informed = [...languageProblems,...workspaceProblems];
+        const syntax = validate(view,extension,filename,callbacks.renameFile).filter(issue =>
+          issue.actions?.length || !informed.some(other => other.from === issue.from && other.severity === issue.severity));
+        return [...informed,...syntax];
+      },{
         delay:320,needsRefresh:update => update.transactions.some(transaction =>
           transaction.effects.some(effect => effect.is(refreshDiagnostics)))
       }),
@@ -231,6 +374,10 @@ export function createEditor(parent, callbacks) {
       keymap.of([
         {key:'Mod-s',run:() => { callbacks.save(); return true; }},
         {key:'Mod-f',run:openSearchPanel},
+        {key:'Ctrl-Space',run:startCompletion},
+        {key:'F12',run:() => { void navigateSymbol(); return true; }},
+        {key:'Shift-F12',run:() => { void navigateSymbol('references'); return true; }},
+        {key:'Mod-.',run:() => { quickFix(); return true; }},
         {key:'Escape',run:closeSearchPanel},
         indentWithTab
       ]),
@@ -239,6 +386,8 @@ export function createEditor(parent, callbacks) {
         if (update.docChanged) {
           documentVersion++;
           workspaceProblems = [];
+          languageProblems = [];
+          analyze();
           if (!update.transactions.some(transaction => transaction.annotation(remote))) {
             const separateUndo = update.transactions.some(transaction => transaction.isUserEvent('input.paste'));
             callbacks.change(update.state.doc.toString(),{separateUndo});

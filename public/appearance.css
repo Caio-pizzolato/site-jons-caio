@@ -274,3 +274,6 @@ book-pdf-preview{display:block;min-height:45px}
   @keyframes portrait-orbit-pulse{50%{transform:scale(1.055);opacity:.5}}
   @keyframes portrait-meter-beat{from{transform:scaleY(.35)}to{transform:scaleY(1.4)}}
 }
+.code-intelligence-tooltip{margin:0;padding:9px 12px;max-width:min(540px,86vw);max-height:230px;overflow:auto;white-space:pre-wrap;font: .8rem/1.5 ui-monospace,Consolas,monospace}
+.code-intelligence-choices{display:grid;gap:6px;margin:12px 0}
+.code-intelligence-choices .button{text-align:left;white-space:normal}

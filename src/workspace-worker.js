@@ -5,6 +5,7 @@ import sqlite from 'sql.js/dist/sql-wasm-browser.wasm';
 import lodash from 'lodash';
 import dayjs from 'dayjs';
 import * as zod from 'zod';
+import { syntaxIssues } from './syntax-intelligence.js';
 
 const libraries = {lodash,dayjs,zod};
 const send = self.postMessage.bind(self);
@@ -193,10 +194,10 @@ self.onmessage = async ({data}) => {
   };
   try {
     if (action === 'check') {
-      const diagnostics = check(files);
+      const diagnostics = /\.(?:py|sql|md)$/i.test(entry) ? syntaxIssues(entry,files.get(entry) || '') : check(files);
       send({type:'diagnostics',value:diagnostics});
-      for (const issue of diagnostics) print(display(issue));
-      if (!diagnostics.length) print('Nenhum erro de tipos encontrado.');
+      for (const issue of diagnostics) print(issue.language ? issue.language+': '+issue.message : display(issue));
+      if (!diagnostics.length) print('Nenhum erro encontrado nesta verificação.');
     } else if (action === 'build') {
       const diagnostics = check(files);
       send({type:'diagnostics',value:diagnostics});

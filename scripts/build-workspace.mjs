@@ -25,6 +25,19 @@ await build({
 });
 
 const nativeRoot = 'public/editor-assets/native';
+const editorLibraries = {...libraries};
+for (const name of await readdir(libraryDir)) {
+  if (/^lib\.(?:dom|webworker|scripthost)[\w.]*\.d\.ts$/.test(name)) {
+    editorLibraries['/'+name] = await readFile(join(libraryDir,name),'utf8');
+  }
+}
+await build({
+  entryPoints:['src/language-worker.js'],
+  outfile:'public/editor-assets/language-worker.js',
+  bundle:true,minify:true,platform:'browser',format:'iife',
+  define:{__WORKSPACE_LIBS__:JSON.stringify(editorLibraries)}
+});
+
 await mkdir(nativeRoot+'/cpp',{recursive:true});
 const cppRoot = 'node_modules/browsercc';
 for (const name of ['index.js','clang.js','lld.js','clang.wasm','lld.wasm','sysroot.tar']) {

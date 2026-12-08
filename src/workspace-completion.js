@@ -1,7 +1,7 @@
 import { snippetCompletion } from '@codemirror/autocomplete';
 import { syntaxTree } from '@codemirror/language';
 
-const javascript = new Set(['js','mjs','cjs','jsx','ts','tsx']);
+const javascript = new Set(['js','mjs','cjs','jsx','ts','tsx','mts','cts']);
 const cpp = new Set(['c','h','cpp','cc','cxx','hpp']);
 const namePattern = /[\p{L}\p{N}_$]*$/u;
 const nameOnly = /^[\p{L}_$][\p{L}\p{N}_$]*$/u;
