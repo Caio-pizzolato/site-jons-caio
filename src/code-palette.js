@@ -1,17 +1,9 @@
-import { highlightTree, tagHighlighter, tags as t } from '@lezer/highlight';
+import { highlightTree } from '@lezer/highlight';
 import { EditorView } from '@codemirror/view';
+import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark';
+import { StyleModule } from 'style-mod';
 
-export const studioSyntax = tagHighlighter([
-  {tag:[t.keyword,t.operatorKeyword,t.atom,t.bool,t.null],class:'studio-syntax-keyword'},
-  {tag:[t.string,t.special(t.string),t.regexp],class:'studio-syntax-string'},
-  {tag:[t.number,t.integer,t.float],class:'studio-syntax-number'},
-  {tag:[t.comment,t.lineComment,t.blockComment,t.docComment],class:'studio-syntax-comment'},
-  {tag:[t.function(t.variableName),t.function(t.propertyName),t.labelName],class:'studio-syntax-function'},
-  {tag:[t.definition(t.typeName),t.typeName,t.className,t.namespace,t.tagName],class:'studio-syntax-type'},
-  {tag:[t.propertyName,t.attributeName,t.annotation,t.constant(t.variableName)],class:'studio-syntax-member'},
-  {tag:[t.heading,t.link,t.url],class:'studio-syntax-link'},
-  {tag:t.invalid,class:'studio-syntax-invalid'}
-]);
+export const studioSyntax = oneDarkHighlightStyle;
 
 export const studioEditorTheme = EditorView.theme({
   '&':{color:'var(--studio-code-text)',backgroundColor:'var(--studio-code-bg)'},
@@ -26,6 +18,7 @@ export const studioEditorTheme = EditorView.theme({
 },{dark:true});
 
 export function paintCode(container,source,parser,numbered) {
+  if (parser) StyleModule.mount(container.ownerDocument,studioSyntax.module);
   const fragment = document.createDocumentFragment();
   let line = numbered ? document.createElement('span') : fragment;
   if (numbered) { line.className = 'book-code-line'; fragment.append(line); }

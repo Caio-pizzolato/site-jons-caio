@@ -9,15 +9,6 @@
 :root[data-code-background="classic"]{--studio-code-bg:#2b2b2b}
 :root[data-code-background="midnight"]{--studio-code-bg:#151d2a}
 :root[data-code-background="black"]{--studio-code-bg:#111214}
-.studio-syntax-keyword{color:#ffab63}
-.studio-syntax-string{color:#a6c879}
-.studio-syntax-number{color:#86c3ee}
-.studio-syntax-comment{color:#a1a6af;font-style:italic}
-.studio-syntax-function{color:#f3d285}
-.studio-syntax-type{color:#94cce7}
-.studio-syntax-member{color:#d2a7ea}
-.studio-syntax-link{color:#9bc4f5}
-.studio-syntax-invalid{color:#ff9c9d}
 .code-mirror .cm-scroller,.workspace-terminal :is(pre,input,textarea),.publish-sides pre,
 .book-code,.book-reader-code,.book-code-input,.code-intelligence-tooltip,.book-reading-paper :is(code,pre),
 .book-reading-page :is(code,pre),.book-writing code{
