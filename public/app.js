@@ -1,5 +1,5 @@
 import { icon, iconNode } from './icons.js';
-import { renderBookChapters } from './book-content.js';
+import { mountBookReader } from './book-reader.js';
 import { openBookEditor } from './book-editor.js';
 import { bookCover } from './book-media.js';
 import { shared } from './config.js';
@@ -48,6 +48,7 @@ function syncStudyClock() {
 }
 
 function open(title, body) {
+  dialog.classList.remove('book-reading-dialog');
   content.innerHTML = '<div class="dialog-header"><h2 id="dialog-title">' + safe(title) + '</h2><button class="button close" type="button" id="close" aria-label="Fechar">' + icon('x') + '</button></div>' + body;
   $('#close').onclick = () => dialog.close();
   if (!dialog.open) dialog.showModal();
@@ -169,7 +170,7 @@ function showItem(item) {
   if (item.type === 'exercicio') {
     body += '<p class="reading">' + safe(item.body) + '</p><form id="answer"><fieldset><legend>Escolha uma alternativa</legend>' + item.options.map((option, index) => '<label class="option"><input required type="radio" name="option" value="' + index + '"' + (solved[item.id] === index ? ' checked' : '') + '>' + safe(option) + '</label>').join('') + '</fieldset><button class="button primary">Conferir resposta</button><p class="feedback" id="feedback" role="status" hidden></p></form>';
   } else if (item.type === 'livro') {
-    body += '<div class="book-reader-cover">'+bookCover(item).outerHTML+'</div><p class="reading">' + safe(item.body) + '</p><div id="book-chapters"></div>';
+    body = '';
   } else {
     body += '<p class="reading">' + safe(item.body) + '</p>';
     if (item.type === 'arquivo') body += '<button class="button primary" id="download">Baixar ' + safe(item.filename) + '</button>';
@@ -178,9 +179,7 @@ function showItem(item) {
   if (editable) body += '<div class="actions">' + (item.type === 'livro' ? '<button class="button primary" id="share-book">Compartilhar no chat</button><button class="button" id="book-visibility">' + (item.publicBook ? 'Tornar privado' : 'Publicar no perfil') + '</button>' : '') + '<button class="button" id="edit">Editar</button><button class="button" id="remove">Excluir</button></div>';
   open(item.title, body);
   if (item.type === 'livro') {
-    const chapters = $('#book-chapters');
-    renderBookChapters(chapters,item.chapters,session?.user.id+':'+item.id);
-    if (!item.chapters.length) chapters.textContent = 'Este livro ainda não tem capítulos.';
+    mountBookReader(dialog,content,item,session?.user.id+':'+item.id);
   }
   if (item.type === 'exercicio') $('#answer').onsubmit = async event => {
     event.preventDefault();
@@ -356,13 +355,10 @@ async function openPublicBook(owner, id) {
   }
   const book = data.payload;
   const copy = owner !== session.user.id && !items.some(item => item.copiedFrom === id);
-  open(book.title,'<p class="meta">'+safe(book.subject)+'</p><div class="book-reader-cover">'+bookCover(book).outerHTML+'</div><p class="reading">'+safe(book.body)+'</p>'+
-    '<div id="public-book-chapters"></div>'+
+  open(book.title,
     (copy ? '<form id="copy-public-book"><button class="button primary">Adicionar à minha biblioteca</button><p class="meta" role="status"></p></form>' : '')+
     '<button type="button" class="button" id="back-to-profile">Voltar ao perfil</button>');
-  const chapters = $('#public-book-chapters');
-  renderBookChapters(chapters,book.chapters,session.user.id+':'+id);
-  if (!book.chapters.length) chapters.textContent = 'Este livro ainda não tem capítulos.';
+  mountBookReader(dialog,content,book,session.user.id+':'+id);
   $('#back-to-profile').onclick = () => showPublicProfile(owner);
   const copyForm = $('#copy-public-book');
   if (copyForm) copyForm.onsubmit = event => runForm(event,async () => {

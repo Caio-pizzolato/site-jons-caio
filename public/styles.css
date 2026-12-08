@@ -510,3 +510,6 @@ body.code-full>.sidebar,.code-full main>.top{display:none}
 .code-asset #code-asset-symbol{display:grid;place-items:center;width:42px;height:42px;background:#292139;border-radius:10px}
 .code-asset #code-asset-symbol .explorer-glyph,.code-asset #code-asset-symbol .site-icon{width:23px;height:23px}
 .code-asset img{display:block;max-width:min(100%,900px);max-height:65vh;object-fit:contain;margin-top:10px;border-radius:7px}
+.explorer-delete{color:#ffb1ba;flex:none}
+.explorer-delete:hover,.explorer-delete:focus-visible{background:#593346;color:#fff}
+.code-file-row>.explorer-delete,.folder-actions>.explorer-delete{opacity:1}

@@ -553,6 +553,20 @@ export function mountCode(root,client,userId,addToBook) {
     });
   }
 
+  function deleteEntryButton(path,fileId) {
+    const label = 'Excluir '+path;
+    const button = labelButton('',event => {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+      openDelete(path,fileId);
+    },'explorer-action explorer-delete');
+    button.title = label;
+    button.setAttribute('aria-label',label);
+    button.append(iconNode('trash-2'));
+    return button;
+  }
+
   function openDelete(path,fileId) {
     if (!room || disposed || deleteDialog.open || deleteForm.querySelector('[type="submit"]').disabled) return;
     deleteTarget = {roomId:room.id,path,fileId};
@@ -580,6 +594,9 @@ export function mountCode(root,client,userId,addToBook) {
         resetOpenFile(true);
         showFilePath(room.title);
       }
+      files = files.filter(file => target.fileId ? file.id !== target.fileId : !file.name.startsWith(target.path+'/'));
+      if (!target.fileId) savedFolders = savedFolders.filter(folder => folder.name !== target.path && !folder.name.startsWith(target.path+'/'));
+      explorer();
       status.textContent = target.fileId ? 'Arquivo excluído.' : 'Pasta excluída.';
       try { await fileList(target.roomId); }
       catch { if (room?.id === target.roomId) status.textContent = 'Item excluído. Atualizando o Explorador…'; }
@@ -647,7 +664,7 @@ export function mountCode(root,client,userId,addToBook) {
       const chevron = iconNode('chevron-right');
       chevron.classList.add('explorer-chevron');
       const actions = dom('span','folder-actions');
-      actions.append(entryActions(summary,path));
+      actions.append(entryActions(summary,path),deleteEntryButton(path));
       summary.append(chevron,folderGlyph(name,true),dom('span','explorer-name',name),actions);
       folder.append(summary);
       folder.ontoggle = () => {
@@ -672,7 +689,7 @@ export function mountCode(root,client,userId,addToBook) {
       if (current?.id === file.id) button.setAttribute('aria-current','true');
       const row = dom('div','code-file-row');
       row.dataset.path = file.name;
-      row.append(button,entryActions(row,file.name,file.id));
+      row.append(button,entryActions(row,file.name,file.id),deleteEntryButton(file.name,file.id));
       folder.append(row);
     }
     if (draft?.roomId === room.id) {

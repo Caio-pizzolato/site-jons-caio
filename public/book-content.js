@@ -489,10 +489,10 @@ function renderBlock(block, key) {
   return section;
 }
 
-export function renderBookChapters(root, chapters, progressKey) {
+export function renderBookChapters(root, chapters, progressKey, expanded = false) {
   for (const chapter of chapters) {
-    const details = dom('details','book-chapter');
-    details.append(dom('summary','',chapter.title));
+    const details = dom(expanded ? 'section' : 'details','book-chapter');
+    details.append(dom(expanded ? 'h2' : 'summary','',chapter.title));
     if (chapter.body) details.append(bookText(chapter.body,chapter.format === 'markdown'));
     let slides = [];
     for (const block of Array.isArray(chapter.blocks) ? chapter.blocks : []) {

@@ -1,6 +1,6 @@
 import { icon as glyph, iconNode } from './icons.js';
 import { bookCover, validBookImage } from './book-media.js';
-import { renderBookChapters } from './book-content.js';
+import { openSharedBook } from './book-reader.js';
 
 const reactions = {
   heart: ['❤️', 'Curtir'],
@@ -61,7 +61,12 @@ function bookPreview(book) {
     intro.textContent = book.introduction;
     details.append(intro);
   }
-  renderBookChapters(details,book.chapters);
+  const read = document.createElement('button');
+  read.type = 'button';
+  read.className = 'button';
+  read.textContent = 'Ler em tela cheia';
+  read.onclick = () => openSharedBook(book);
+  details.append(read);
   return details;
 }
 
