@@ -498,6 +498,7 @@ function editor(item = {}) {
     const accountId = session.user.id;
     let saved = false;
     activeBookEditor = openBookEditor(item,{
+      draftScope:accountId+':',
       async save(record) {
         if (session?.user.id !== accountId) throw Error('Entre novamente na sua conta.');
         const write = {id:record.id,payload:record};

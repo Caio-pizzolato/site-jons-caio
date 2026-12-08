@@ -3,7 +3,15 @@ import { icon, iconNode } from './icons.js';
 import { editBookChapters, renderBookChapters, bookText } from './book-content.js';
 import { bookCover, resizeBookImage } from './book-media.js';
 
-export function openBookEditor(book,{save,closed}) {
+export function openBookEditor(book,{save,closed,draftScope}) {
+  const draftPrefix = 'estudio:book-draft:'+draftScope;
+  let draftKey = draftPrefix+(book.id || '');
+  if (!book.id) draftKey += ':new:'+(book.shelfId || 'loose');
+  let draft;
+  try { draft = JSON.parse(localStorage.getItem(draftKey)); } catch {}
+  const restored = draft?.type === 'livro' && (!book.id || draft.id === book.id)
+    && confirm('Há um rascunho neste navegador. Recuperar a edição?');
+  if (restored) book = {...book,...draft};
   const focusBefore = document.activeElement;
   const screen = dom('main','book-editor-screen');
   screen.setAttribute('aria-label','Editor de livros');
@@ -59,7 +67,9 @@ export function openBookEditor(book,{save,closed}) {
   find('favorite').checked = Boolean(book.favorite);
 
   const id = book.id || crypto.randomUUID();
-  let dirty = !book.id || Boolean(book.unsaved);
+  let dirty = Boolean(restored || book.unsaved);
+  let scheduled;
+  let protectedDraft = false;
   let version = 0;
   let saving = false;
   let coverVersion = 0;
@@ -69,9 +79,11 @@ export function openBookEditor(book,{save,closed}) {
   const changed = () => {
     version++;
     dirty = true;
+    protectedDraft = false;
     status.textContent = 'Alterações por salvar';
+    schedule();
   };
-  const readChapters = editBookChapters(authoring,book.chapters,{
+  const readChapters = editBookChapters(authoring,book.chapters || (!book.id ? [{title:'Capítulo 1',format:'markdown'}] : []),{
     outline:find('outline'),
     edited:changed,
     selected:() => setMode('write')
@@ -146,43 +158,72 @@ export function openBookEditor(book,{save,closed}) {
         heading.append(bookCover(value),dom('h1','',value.title));
         reading.replaceChildren(heading);
         if (value.body) reading.append(bookText(value.body,true));
-        renderBookChapters(reading,value.chapters);
+        renderBookChapters(reading,value.chapters,undefined,true);
         if (!value.chapters.length) reading.append(dom('p','meta','Este livro ainda não tem capítulos.'));
       }).catch(error => { if (mode === 'preview') reading.replaceChildren(dom('p','meta',error.message)); });
     }
   }
   find('settings').onclick = () => setMode(mode === 'details' ? 'write' : 'details');
   find('preview').onclick = () => setMode(mode === 'preview' ? 'write' : 'preview');
-  saveButton.onclick = async () => {
+  function schedule() {
+    clearTimeout(scheduled);
+    scheduled = setTimeout(() => void persist(),900);
+  }
+  async function persist(manual = false) {
     if (saving) return;
+    clearTimeout(scheduled);
     saving = true;
     saveButton.disabled = true;
     const attempt = version;
     status.textContent = 'Salvando…';
     try {
       const value = await record();
+      if (!screen.isConnected) return;
+      try {
+        localStorage.setItem(draftKey,JSON.stringify(value));
+        protectedDraft = attempt === version;
+      } catch {}
       await save(value);
+      const canonicalKey = draftPrefix+value.id;
+      if (draftKey !== canonicalKey) {
+        try {
+          if (protectedDraft && attempt !== version) localStorage.setItem(canonicalKey,JSON.stringify(value));
+          localStorage.removeItem(draftKey);
+        } catch {}
+        draftKey = canonicalKey;
+      }
       dirty = attempt !== version;
       if (!dirty) {
-        title.value = value.title;
-        updateCover();
+        try { localStorage.removeItem(draftKey); } catch {}
+        protectedDraft = false;
+        if (manual) {
+          title.value = value.title;
+          updateCover();
+        }
       }
-      status.textContent = dirty ? 'Alterações por salvar' : 'Livro salvo';
+      status.textContent = dirty ? 'Alterações por salvar' : 'Salvo na biblioteca';
     } catch (error) {
-      status.textContent = error.message || 'Não foi possível salvar o livro.';
+      status.textContent = protectedDraft ? 'Falha ao sincronizar. Rascunho guardado neste navegador.' :
+        error.message || 'Não foi possível salvar o livro.';
     } finally {
       saving = false;
       saveButton.disabled = false;
+      if (attempt !== version && screen.isConnected) schedule();
     }
-  };
+  }
+  saveButton.onclick = () => void persist(true);
+  const reconnect = () => { if (dirty) schedule(); };
   function leave(event) {
-    if (!dirty) return;
+    if (!dirty || protectedDraft) return;
     event.preventDefault();
     event.returnValue = '';
   }
-  function close(force = false) {
+  async function close(force = false) {
     if (!force && saving) return;
-    if (!force && dirty && !confirm('Sair do editor sem salvar as alterações?')) return;
+    if (!force && dirty && !protectedDraft) await persist();
+    if (!force && dirty && !protectedDraft && !confirm('Sair do editor sem guardar as alterações?')) return;
+    clearTimeout(scheduled);
+    window.removeEventListener('online',reconnect);
     window.removeEventListener('beforeunload',leave);
     screen.remove();
     for (const element of background) element.inert = false;
@@ -203,8 +244,11 @@ export function openBookEditor(book,{save,closed}) {
   document.body.append(screen);
   document.body.classList.add('book-editor-open');
   window.addEventListener('beforeunload',leave);
+  window.addEventListener('online',reconnect);
   updateCover();
-  status.textContent = dirty ? 'Alterações por salvar' : 'Livro salvo';
-  title.focus();
+  status.textContent = dirty ? 'Rascunho recuperado' : book.id ? 'Salvo na biblioteca' : '';
+  if (dirty) schedule();
+  if (!book.id) authoring.querySelector('.book-writing')?.focus();
+  else title.focus();
   return {close};
 }

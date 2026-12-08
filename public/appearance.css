@@ -162,3 +162,82 @@ dialog.book-reading-dialog { background:#101112;color:var(--ink);color-scheme:da
 .review-sheet{display:grid;align-content:center;min-height:200px;border:1px solid #3d4042;border-radius:13px;padding:clamp(14px,4vw,36px);background:linear-gradient(125deg,#26282a,#191a1c);overflow-wrap:anywhere}
 .review-sheet h3{font-size:clamp(1.2rem,2.8vw,1.9rem)}.study-management{border-top:1px solid var(--border);padding-top:12px}
 @media(max-width:850px){.study-workspace{grid-template-columns:1fr}}
+.book-editor-screen .book-chapter-surface{background:#18191b;border:0;border-radius:0;padding:clamp(18px,5vw,64px)}
+.book-editor-screen .book-chapter-heading,.book-editor-screen .book-chapter-intro{margin-bottom:14px}
+.book-editor-screen .book-chapter-heading input{font:600 clamp(1.6rem,3.4vw,2.8rem)/1.18 Georgia,serif;background:transparent}
+.book-editor-screen .book-prose-field{font-size:0}
+.book-editor-screen .book-prose-field textarea{font:1.12rem/1.72 Georgia,serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:5px;padding:4px 0;resize:none}
+.book-editor-screen .book-prose-field textarea:focus{outline:0;border-bottom-color:#505255}
+.book-editor-screen .book-blocks-editor{gap:13px;margin:12px 0}
+.book-editor-screen .book-block-editor{background:transparent;border:0;border-radius:0;gap:7px;padding:10px 0;border-block-start:1px solid #ffffff16}
+.book-editor-screen .book-edit-text{border:0;padding:0}
+.book-edit-text .book-unit-actions{margin-left:auto}
+.book-edit-text .book-block-kind{display:none}
+.book-insert-inline{margin:18px 0 0}
+.book-insert-inline .book-add-text{width:auto;padding:5px 12px}
+.book-editor-screen .book-content-tools{margin:7px 0 0;background:transparent;border-radius:6px}
+.book-editor-screen .book-insert-menu{position:static;width:auto;box-shadow:none;background:#202224}
+.book-slash-menu{display:flex;flex-wrap:wrap;gap:5px;padding:5px 0}
+.book-slash-menu .button{font-size:.78rem;min-height:30px}
+.book-visual-preview{padding:8px 0}
+.book-shape-figure,.book-chart{margin:10px 0;text-align:center}
+.book-shape{display:block;width:100px;height:62px;margin:0 auto 6px;border:2px solid #d9dbdd;background:#aeb7c633}
+.book-shape-circle{width:72px;height:72px;border-radius:50%}
+.book-shape-diamond{width:58px;height:58px;transform:rotate(45deg) scale(.8)}
+.book-shape-triangle{border:0;clip-path:polygon(50% 0,100% 100%,0 100%);background:#b7c0cc}
+.book-shape-figure figcaption{color:var(--muted);font-size:.85em}
+.book-chart ul{list-style:none;padding:0;display:grid;gap:7px;text-align:left}
+.book-chart li{display:grid;grid-template-columns:minmax(70px,1fr) 2fr auto;align-items:center;gap:10px;font:.85rem system-ui}
+.book-chart-track{height:11px;background:#2b2d30;border-radius:20px;overflow:hidden}
+.book-chart-bar{display:block;height:100%;background:#d6dadf;border-radius:20px}
+.book-chart-drawing{display:block;width:min(100%,420px);margin:auto;color:#dae2ed}
+.book-chart-pie{width:min(70%,180px);aspect-ratio:1;margin:10px auto 16px;border-radius:50%}
+.book-chart-swatch{display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-inline-end:.48em}
+.book-editor-screen .book-prose-field:has(textarea[hidden]){display:none}
+.book-writing-wrap{position:relative;min-width:0}
+.book-writing{min-height:2.3em;padding:5px 0;font:1.15rem/1.72 Georgia,serif;color:var(--ink);overflow-wrap:anywhere;white-space:pre-wrap}
+.book-chapter-intro .book-writing{min-height:5em}
+.book-writing:focus-visible{outline:1px solid #ffffff35;outline-offset:5px;border-radius:3px}
+.book-writing:empty::before{content:attr(data-placeholder);color:var(--muted);pointer-events:none}
+.book-writing :is(p,blockquote,ul,ol){margin:0 0 .72em}
+.book-writing :last-child{margin-bottom:0}
+.book-writing-format,.book-slash-menu{display:flex;flex-wrap:wrap;gap:4px;background:#26282a;border:1px solid #ffffff20;border-radius:9px;padding:5px;box-shadow:0 8px 20px #0005}
+.book-writing-format{position:absolute;z-index:2;bottom:100%;inset-inline-start:0}
+.book-writing-format button,.book-slash-menu button{font:500 .8rem system-ui;padding:6px 8px;min-height:32px;border-radius:5px}
+.book-editor-screen .book-edit-text .book-block-heading{min-height:0}
+.book-editor-screen .book-edit-text .book-unit-actions{position:absolute;inset-inline-end:0;inset-block-start:0;z-index:1;background:#191a1c;border-radius:5px}
+.book-editor-screen .book-edit-text{position:relative}
+@media(hover:hover){
+  .book-editor-screen :is(.book-block-editor,.book-chapter-heading) .book-unit-actions{opacity:0;transition:opacity .15s ease}
+  .book-editor-screen :is(.book-block-editor,.book-chapter-heading):is(:hover,:focus-within) .book-unit-actions{opacity:1}
+}
+.book-editor-screen .book-editor-top .button,
+.book-editor-screen .book-settings-button,
+.book-editor-screen .book-add-text{
+  display:inline-flex;align-items:center;gap:6px;min-height:33px;padding:5px 8px;border:0;background:transparent;
+  box-shadow:none;border-radius:5px;font:500 .83rem system-ui;color:var(--muted)
+}
+.book-editor-screen :is(.book-editor-top .button,.book-settings-button,.book-add-text,.book-icon-button):is(:hover,:focus-visible){background:#ffffff0d;color:var(--ink)}
+.book-editor-screen .book-top-actions [data-save]{color:var(--ink)}
+.book-editor-screen :is(.book-add-text,.book-editor-top .button) .site-icon{width:15px;height:15px}
+.book-editor-screen :is(.book-content-tools,.book-slash-menu){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,370px);padding:5px;
+  gap:1px;border:1px solid #ffffff19;border-radius:8px;background:#222325;box-shadow:0 5px 18px #0003
+}
+.book-insert-option{
+  display:flex;align-items:center;gap:8px;border:0;background:transparent;color:var(--ink);text-align:left;
+  border-radius:4px;padding:5px 7px;min-height:34px;font:500 .8rem/1.25 system-ui;cursor:pointer
+}
+.book-insert-option:is(:hover,:focus-visible){background:#ffffff12}
+.book-insert-option .site-icon{width:15px;height:15px;flex:none;color:var(--muted)}
+.book-editor-screen .book-block-editor:not(.book-edit-text){border-block-start-color:#ffffff0e}
+.book-editor-screen .book-block-editor :is(input:not([type=file]),textarea,select){border-color:#ffffff12;background:#ffffff04;box-shadow:none}
+.book-code-options{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px}
+.book-code-options label,.book-code-field{font-size:0!important;gap:0!important}
+.book-editor-screen .book-code-options input{border-color:transparent!important;background:transparent!important;padding:5px 3px;font:500 .81rem system-ui}
+.book-editor-screen .book-code-input{font: .87rem/1.6 ui-monospace,Consolas,monospace;background:#202123!important}
+@media(prefers-reduced-motion:no-preference){
+  .book-editor-screen :is(.book-content-tools,.book-slash-menu){animation:book-menu-in .13s ease-out}
+  @keyframes book-menu-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+}
+@media(max-width:600px){.book-writing{font-size:1.06rem}.book-writing-format{position:static;margin-bottom:6px}}
