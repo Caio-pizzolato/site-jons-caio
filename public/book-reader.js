@@ -4,6 +4,12 @@ import { renderBookChapters } from './book-content.js';
 
 export function mountBookReader(dialog, root, book, progressKey) {
   dialog.classList.add('book-reading-dialog');
+  const header = root.querySelector(':scope > .dialog-header');
+  const toolbar = dom('div','book-reader-toolbar');
+  for (const control of root.querySelectorAll(':scope > .actions, :scope > #copy-public-book, :scope > #back-to-profile')) {
+    toolbar.append(control);
+  }
+  if (toolbar.childElementCount) header.insertBefore(toolbar,header.lastElementChild);
   const layout = dom('div','book-reading-layout');
   const index = dom('nav','book-reading-index');
   index.setAttribute('aria-label','Sumário do livro');

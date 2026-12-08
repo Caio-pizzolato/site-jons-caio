@@ -1,0 +1,109 @@
+:root {
+  --bg:#101112;
+  --side:#141516;
+  --surface:#191b1d;
+  --raised:#202224;
+  --border:#303235;
+  --ink:#f7f7f5;
+  --muted:#b6b8bb;
+  --purple:#f5f5f3;
+  --mint:#b9d7c8;
+  --peach:#dec6ac;
+  --glass:rgb(23 24 26 / 89%);
+  font-family:system-ui,sans-serif;
+}
+body { background:var(--bg); }
+.brand,h1,h2,h3,.stat strong,#focus-clock { font-family:system-ui,sans-serif; }
+h1,h2,h3 { letter-spacing:-.035em; }
+.sidebar { background:var(--side); }
+.logo,.avatar { background:#eeefed;color:#171819;border-radius:10px; }
+.workspace,.workspace .avatar { background:var(--raised);color:var(--ink); }
+nav a:hover,nav a[aria-current],.code-item:hover,.code-item[aria-current] { background:#282a2c;color:#fff; }
+nav a[aria-current] { box-shadow:inset 2px 0 #fff; }
+.button { border-radius:8px; }
+.primary,.chat-send,.book-editor-screen [data-save],.book-editor-screen .book-accent { background:#f2f2ef;color:#141516;border-color:transparent; }
+.primary:hover,.chat-send:hover,.book-editor-screen [data-save]:hover,.book-editor-screen .book-accent:hover { background:#fff;color:#101112; }
+:focus-visible { outline-color:#fff; }
+.hero { min-height:230px;border-color:#323436;border-radius:16px;background:radial-gradient(ellipse at 85% 12%,#333536 0%,transparent 57%),#1b1c1e; }
+.hero p,.page-heading p,.section-heading p { color:var(--muted); }
+.card,.stat,.empty,.chat-room,.code-workspace,.study-profile-hero,.study-profile-panel,.study-profile-stat,.review-card {
+  background:var(--surface);border-color:var(--border);border-radius:12px;box-shadow:none;
+}
+.card:hover { border-color:#535557;box-shadow:none; }
+.tile,.badge,.chat-room-icon,.chat-avatar { background:#292b2d;color:#f0f0ed;border-color:#424447;box-shadow:none; }
+.tile.mint,.tile.peach { background:#27292b; }
+input,textarea,select,.chat-entry { background:#141516;color:var(--ink);border-color:#3a3d40; }
+dialog,.repo-choice,.explorer-menu { background:var(--raised);border-color:#444649;color:var(--ink); }
+dialog::backdrop { background:rgb(0 0 0 / 68%); }
+.chat-room-header,.chat-composer,.code-sidebar,.code-mirror .cm-panels { background:var(--glass);border-color:var(--border); }
+.community-feed,.code-workspace,.code-surface,.code-mirror>.cm-editor { background:#121315; }
+.code-mirror .cm-gutters { background:#171819; }
+.chat-room-header p,.chat-byline,.chat-byline time,.chat-day,.chat-notice,.chat-empty { color:var(--muted); }
+.chat-bubble,.chat-mine .chat-bubble,.chat-reactions .button,.chat-book,.chat-book details,.code-sidebar details,.code-folder,.publish-sides pre,.ufop-crumb[aria-current],.ufop-crumb:hover {
+  background:#242628;border-color:#393b3d;color:#f4f4f3;
+}
+.chat-mine .chat-bubble { background:#303234; }
+.chat-reactions [aria-pressed=true] { border-color:#bfc0bd;background:#3c3e40; }
+.chat-entry:focus-within,.repo-choice:hover,.repo-choice:focus-visible { border-color:#9a9b98; }
+.repo-choice:hover,.explorer-menu-item:hover,.explorer-menu-item:focus-visible { background:#303234; }
+.code-header,.code-footer,.chat-day::before,.chat-day::after { border-color:var(--border); }
+.study-profile-banner[data-theme=violet],.study-profile-cover-preview[data-theme=violet] { --profile-start:#55585a;--profile-end:#202123; }
+.study-profile-photo { background:#303234;border-color:var(--surface);color:var(--ink); }
+.study-profile-availability,.study-profile-interest,.study-profile-section-heading svg,.study-profile-stat-icon { color:var(--muted); }
+.portrait-toggle[aria-pressed=true] { border-color:#595b5d;color:#fff; }
+
+.book-editor-screen {
+  color-scheme:dark;background:var(--bg);color:#f7f7f5;
+  --ink:#f7f7f5;--muted:#b6b8bb;--border:#303235;--surface:#191b1d;
+  --book-accent:#f2f2ef;--book-outline:#303234;
+}
+.book-editor-top,.book-editor-sidebar,.book-editor-screen .book-content-tools,.book-insert-menu,
+.book-editor-screen .book-block-editor,.book-cover-fields,.book-chapter-surface,.book-reading-page {
+  background:var(--surface);border-color:var(--border);color:var(--ink);box-shadow:none;
+}
+.book-editor-top { background:var(--glass); }
+.book-editor-screen input,.book-editor-screen select,.book-editor-screen textarea,
+.book-editor-screen .book-chapter-intro textarea,.book-editor-screen .book-code-input,.book-add-text {
+  background:#141516;border-color:#414345;color:var(--ink);
+}
+.book-editor-top .book-name,.book-editor-top .book-back { background:transparent;border-color:transparent; }
+.book-editor-top .book-back,.book-save-status,.book-outline-heading h2,.book-outline-empty,.book-outline-link,.book-empty-page p,
+.book-icon-button,.book-insert-button,.book-insert-more summary,.book-insert-icon,.book-editor-screen .book-chapter-intro label,.book-block-kind { color:var(--muted); }
+.book-empty-icon,.book-outline-link:hover,.book-outline-link[aria-current],.book-icon-button:hover,
+.book-insert-button:hover,.book-insert-more summary:hover,.book-add-text:hover,.book-editor-screen [aria-pressed=true] {
+  background:#303234;color:#fff;border-color:#545657;
+}
+.book-outline-link[aria-current] { box-shadow:inset 2px 0 #fff; }
+.book-editor-screen :is(button,summary,input,textarea,select):focus-visible { outline-color:#fff; }
+.book-block-error { color:#ffadb6; }
+.book-reading-page details { border-color:var(--border); }
+
+dialog.book-reading-dialog { background:#101112;color:var(--ink);color-scheme:dark; }
+.book-reading-dialog .dialog-header { background:var(--glass);color:var(--ink);border-bottom:1px solid var(--border);align-items:center; }
+.book-reading-dialog .dialog-header h2 { flex:1;min-width:8ch; }
+.book-reader-toolbar,.book-reader-toolbar>.actions { display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0; }
+.book-reader-toolbar .button,.book-reading-dialog .dialog-header .button { min-height:32px;padding:5px 8px;font-size:.8rem; }
+.book-reader-toolbar form { display:flex;gap:6px;align-items:center; }
+.book-reader-toolbar form p { margin:0; }
+.book-reading-index { background:var(--side);border-color:var(--border); }
+.book-reading-index h2,.book-reading-subject { color:var(--muted); }
+.book-reading-link { color:#d5d6d4; }
+.book-reading-link:hover,.book-reading-link:focus-visible { background:#2b2d2f;color:#fff; }
+.book-reading-paper { background:#18191b;border-color:#343639;color:#eeeae4;box-shadow:0 14px 32px #0003;line-height:1.75; }
+.book-reading-front,.book-reading-paper .book-chapter { border-color:#383a3c; }
+.book-reading-front h2,.book-reading-paper .book-chapter h2,.book-reading-paper .book-reader-heading { color:#fff; }
+.book-reading-paper a:not(.button) { color:#fff;text-decoration-color:#aaa; }
+.book-reading-paper .book-reader-quote { border-color:#c5c5bf;color:#ddd9d2; }
+.book-reading-paper .book-reader-figure img { max-width:100%;height:auto;border-radius:6px; }
+.book-reading-paper .book-rich-text pre,.book-reading-paper pre { background:#101112;color:#eee;padding:12px;overflow:auto;border-radius:6px; }
+.book-reading-empty { color:var(--muted); }
+@supports (backdrop-filter:blur(16px)) {
+  .book-reading-dialog .dialog-header,.book-editor-top,.chat-room-header {
+    background:rgb(29 31 33 / 76%);backdrop-filter:blur(16px) saturate(75%);
+  }
+}
+@media(max-width:640px) {
+  .book-reading-dialog .dialog-header { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px 10px; }
+  .book-reader-toolbar { grid-row:2;grid-column:1/-1; }
+  .book-reading-dialog .dialog-header>.close { grid-row:1;grid-column:2; }
+}
