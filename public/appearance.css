@@ -155,3 +155,4 @@ dialog.book-reading-dialog { background:#101112;color:var(--ink);color-scheme:da
 .book-reading-paper pre.book-code{margin:0;border:0;background:#202123;border-radius:7px;font-size:.76em}
 .book-block-attachment{padding:9px 0;border-block-start:1px solid #ffffff12}
 .book-block-attachment .button{padding-inline:0;text-decoration:underline;text-underline-offset:3px}
+#personal-materials{margin-top:28px}

@@ -17,12 +17,12 @@ const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const kinds = {resumo:['Resumo','file-text',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
-const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',exercicios:'Exercícios',jogo:'Arena',estudos:'Estudos',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx',perfil:'Perfil'};
+const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',guias:'Guias de estudo',exercicios:'Exercícios',jogo:'Arena',estudos:'Estudos',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx',perfil:'Perfil'};
 const configured = Boolean(shared.url && shared.key);
 const dialog = $('#dialog');
 const content = $('#dialog-content');
 const view = $('#view');
-const filters = {search:'',scope:'',type:'',favorites:'',sort:'',tag:''};
+const filters = {search:'',scope:'',favorites:'',sort:'',tag:''};
 let items = [];
 let scores = [];
 let solved = {};
@@ -132,19 +132,30 @@ function render() {
     return;
   }
 
-  const entries = allItems();
+  const books = items.filter(item => item.type === 'livro');
+  if (page === 'guias') {
+    view.innerHTML = '<header class="page-heading"><h1>Guias de estudo</h1><p>Planeje suas sessões e pratique estratégias de revisão.</p></header><div class="grid" id="study-guides"></div><section id="personal-materials" hidden><div class="section-heading"><h2>Meus resumos e arquivos</h2></div><div class="grid" id="study-materials"></div></section>';
+    showCards($('#study-guides'),examples);
+    const personal = items.filter(item => ['resumo','arquivo'].includes(item.type));
+    if (personal.length) {
+      $('#personal-materials').hidden = false;
+      showCards($('#study-materials'),personal);
+    }
+    return;
+  }
+  const entries = page === 'biblioteca' ? books : allItems();
   if (page === 'inicio') {
     const stats = [[entries.length,'Materiais','library',''],[new Set(entries.map(item => item.subject)).size,'Matérias','book','peach'],[entries.filter(item => item.type === 'exercicio' && solved[item.id] === item.answer).length,'Exercícios acertados','check','mint']];
-    view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Seu espaço de estudos</h1><p>Da faculdade aos estudos por conta própria. Encontre seus materiais, faça exercícios e monte seus próprios livros.</p><a class="button primary" href="#biblioteca">Abrir biblioteca</a></div></section><div class="stats">' + stats.map(([count,label,symbol,tone]) => '<div class="stat"><span class="tile ' + tone + '">' + icon(symbol) + '</span><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('') + '</div><section><div class="section-heading"><div><h2>Na biblioteca</h2><p>' + (items.length ? 'Materiais adicionados recentemente.' : 'Materiais de exemplo para começar.') + '</p></div><a class="button" href="#biblioteca">Ver tudo</a></div><div class="grid" id="cards"></div></section>';
+    view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Seu espaço de estudos</h1><p>Da faculdade aos estudos por conta própria. Encontre seus materiais, faça exercícios e monte seus próprios livros.</p><a class="button primary" href="#biblioteca">Abrir biblioteca</a></div></section><div class="stats">' + stats.map(([count,label,symbol,tone]) => '<div class="stat"><span class="tile ' + tone + '">' + icon(symbol) + '</span><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('') + '</div><section><div class="section-heading"><div><h2>Meus livros</h2><p>' + (books.length ? 'Livros adicionados recentemente.' : 'Crie seu primeiro livro ou veja os guias de estudo.') + '</p></div><a class="button" href="#biblioteca">Ver tudo</a></div><div class="grid" id="cards"></div></section>';
     $('#cards').closest('section').insertAdjacentHTML('beforebegin','<div class="quick-links"><a class="card" href="#estudos"><span class="tile mint">' + icon('calendar') + '</span><strong>Painel de estudos</strong><small>Agenda, cartões e foco</small></a><a class="card" href="#codigo"><span class="tile peach">' + icon('code') + '</span><strong>Estúdio de código</strong><small>Projetos e arquivos compartilhados</small></a></div>');
-    showCards($('#cards'), entries.slice(0, 3));
+    showCards($('#cards'),books.slice(0,3));
     return;
   }
 
-  view.innerHTML = '<div class="page-heading"><h1>' + routes[page] + '</h1><p>' + (page === 'biblioteca' ? 'Encontre resumos, livros, arquivos e exercícios por matéria.' : 'Pratique com questões comentadas.') + '</p></div><div class="filters"><input type="search" id="search" placeholder="Buscar por título ou matéria" aria-label="Buscar por título ou matéria"><select id="scope" aria-label="Área"><option value="">Todas as áreas</option><option>Faculdade</option><option>Estudo pessoal</option></select>' + (page === 'biblioteca' ? '<select id="type" aria-label="Tipo de material"><option value="">Todos os tipos</option>' + Object.entries(kinds).map(([key,[label]]) => '<option value="' + key + '">' + label + '</option>').join('') + '</select><select id="tag" aria-label="Etiqueta"><option value="">Todas as etiquetas</option>' + [...new Set(entries.flatMap(item => item.tags || []))].sort((a,b) => a.localeCompare(b,'pt-BR')).map(tag => '<option>' + safe(tag) + '</option>').join('') + '</select><select id="favorites" aria-label="Favoritos"><option value="">Todos os materiais</option><option value="yes">Só favoritos</option></select><select id="sort" aria-label="Ordenação"><option value="">Mais recentes</option><option value="title">Título A–Z</option><option value="subject">Por matéria</option></select>' : '') + '</div><div class="grid" id="cards"></div>';
+  view.innerHTML = '<div class="page-heading"><h1>' + routes[page] + '</h1><p>' + (page === 'biblioteca' ? 'Encontre seus livros por título, matéria ou etiqueta.' : 'Pratique com questões comentadas.') + '</p></div><div class="filters"><input type="search" id="search" placeholder="Buscar por título ou matéria" aria-label="Buscar por título ou matéria"><select id="scope" aria-label="Área"><option value="">Todas as áreas</option><option>Faculdade</option><option>Estudo pessoal</option></select>' + (page === 'biblioteca' ? '<select id="tag" aria-label="Etiqueta"><option value="">Todas as etiquetas</option>' + [...new Set(entries.flatMap(item => item.tags || []))].sort((a,b) => a.localeCompare(b,'pt-BR')).map(tag => '<option>' + safe(tag) + '</option>').join('') + '</select><select id="favorites" aria-label="Favoritos"><option value="">Todos os livros</option><option value="yes">Só favoritos</option></select><select id="sort" aria-label="Ordenação"><option value="">Mais recentes</option><option value="title">Título A–Z</option><option value="subject">Por matéria</option></select>' : '') + '</div><div class="grid" id="cards"></div>';
   const update = () => {
     const matching = entries.filter(item =>
-      (page === 'exercicios' ? item.type === 'exercicio' : !filters.type || item.type === filters.type) &&
+      (page !== 'exercicios' || item.type === 'exercicio') &&
       (!filters.scope || item.scope === filters.scope) &&
       (page !== 'biblioteca' || ((!filters.favorites || item.favorite) && (!filters.tag || item.tags?.includes(filters.tag)))) &&
       norm([item.title,item.subject,item.filename || '',...(item.tags || [])].join(' ')).includes(norm(filters.search.trim()))
