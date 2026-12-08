@@ -12,6 +12,7 @@ import { startStudyClock } from './study-clock.js';
 import { mountCode } from './code-studio.js';
 import { mountFinodromo } from './finodromo.js';
 import { play } from './game.js';
+import './studio-effects.js';
 
 const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -156,6 +157,11 @@ function render() {
     const stats = [[entries.length,'Materiais','library',''],[new Set(entries.map(item => item.subject)).size,'Matérias','book','peach'],[entries.filter(item => item.type === 'exercicio' && solved[item.id] === item.answer).length,'Exercícios acertados','check','mint']];
     view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Seu espaço de estudos</h1><p>Da faculdade aos estudos por conta própria. Encontre seus materiais, faça exercícios e monte seus próprios livros.</p><a class="button primary" href="#biblioteca">Abrir biblioteca</a></div></section><div class="stats">' + stats.map(([count,label,symbol,tone]) => '<div class="stat"><span class="tile ' + tone + '">' + icon(symbol) + '</span><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('') + '</div><section><div class="section-heading"><div><h2>Meus livros</h2><p>' + (books.length ? 'Livros adicionados recentemente.' : 'Crie seu primeiro livro ou veja os guias de estudo.') + '</p></div><a class="button" href="#biblioteca">Ver tudo</a></div><div class="grid" id="cards"></div></section>';
     $('#cards').closest('section').insertAdjacentHTML('beforebegin','<div class="quick-links"><a class="card" href="#cartoes"><span class="tile mint">' + icon('calendar') + '</span><strong>Cartões de revisão</strong><small>Revise por assunto</small></a><a class="card" href="#codigo"><span class="tile peach">' + icon('code') + '</span><strong>Estúdio de código</strong><small>Projetos e arquivos compartilhados</small></a></div>');
+    const scene = document.createElement('div');
+    scene.className = 'studio-orbit-scene';
+    scene.setAttribute('aria-hidden','true');
+    scene.innerHTML = '<div class="studio-orbit-system"><i></i><i></i><i></i><b></b></div>';
+    view.querySelector('.hero').prepend(scene);
     showCards($('#cards'),books.slice(0,3));
     return;
   }

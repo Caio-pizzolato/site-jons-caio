@@ -1,3 +1,46 @@
+@property --studio-progress {
+  syntax:"<angle>";
+  inherits:true;
+  initial-value:0deg;
+}
+.studio-orbit-scene{
+  position:absolute;inset:0;display:grid;place-items:center end;padding-inline-end:clamp(14px,5vw,84px);pointer-events:none;
+  color:#bed6fa;mask-image:linear-gradient(90deg,transparent 33%,#000 71%);
+}
+.studio-orbit-system{
+  width:clamp(180px,26vw,340px);aspect-ratio:1;position:relative;display:grid;place-items:center;
+  transform:translate(5%,2%) rotate(-13deg);
+}
+.studio-orbit-system i{
+  position:absolute;inset:9%;border:1px solid #bed6fa48;border-radius:50%;
+  box-shadow:inset 0 0 25px #acc6ef0c;transform:rotateX(63deg) rotateZ(30deg);
+}
+.studio-orbit-system i:nth-child(2){inset:2%;transform:rotateY(57deg) rotateZ(-32deg)}
+.studio-orbit-system i:nth-child(3){inset:18%;transform:rotateY(-52deg) rotateZ(24deg)}
+.studio-orbit-system i::after{
+  content:"";position:absolute;left:calc(50% - 3px);top:-3px;width:6px;height:6px;border-radius:50%;
+  background:#deebff;box-shadow:0 0 8px 2px #a7c7f8,0 0 24px #b7d2f9;
+}
+.studio-orbit-system b{
+  width:38%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle at 40% 36%,#c9defa80, #8daedf2d 31%, #5781bb09 57%,transparent 72%);
+  box-shadow:0 0 42px #7baaff28;
+}
+.focus-dial{
+  position:relative;isolation:isolate;display:grid;place-items:center;min-width:104px;aspect-ratio:1;
+  border-radius:50%;background:#1c2025;--dial-color:#c0d8ff;
+}
+.focus-break .focus-dial{--dial-color:#a9dac2}
+.focus-dial::before{
+  content:"";position:absolute;z-index:-1;inset:0;border-radius:50%;
+  background:conic-gradient(var(--dial-color) var(--studio-progress),#ffffff15 0);
+  mask-image:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1px));
+}
+.focus-dial #focus-clock{color:var(--ink);font-size:1.85rem}
+@media(max-width:720px){
+  .studio-orbit-scene{padding-inline-end:12px;opacity:.46}
+  .focus-dial{min-width:86px}
+}
 @media (prefers-reduced-motion:no-preference) {
   #view > :is(.hero,.page-heading,.tools-heading,.ufop-page,.chat-room,.code-workspace,.code-workspace-bar,.study-profile-hero,.arena),
   .book-editor-screen,.book-chapter-editor:not([hidden]),.book-reading-page:not([hidden]),.focus-planner:not([hidden]) {
@@ -29,6 +72,44 @@
     content:"";position:absolute;inset:-18% -4% -18% 42%;pointer-events:none;
     background:radial-gradient(ellipse at center,#accaff24,transparent 64%);
     animation:studio-light-drift 13s ease-in-out infinite alternate;
+  }
+  .studio-orbit-scene::before{
+    content:"";position:absolute;inset:0;
+    background:radial-gradient(circle at var(--studio-x,70%) var(--studio-y,50%),#c4dbff28,transparent 58%);
+    opacity:0;transition:opacity .45s ease;
+  }
+  .hero.studio-under-pointer .studio-orbit-scene::before{opacity:1}
+  .studio-orbit-system{animation:studio-system-drift 12s ease-in-out infinite alternate}
+  .studio-orbit-system i{animation:studio-orbit-near 8s linear infinite}
+  .studio-orbit-system i:nth-child(2){animation:studio-orbit-far 13s linear -3s infinite reverse}
+  .studio-orbit-system i:nth-child(3){animation:studio-orbit-inner 6s linear -2s infinite}
+  .studio-orbit-system b{animation:studio-star-core 4s ease-in-out infinite alternate}
+  .focus-dial{transition:--studio-progress 1s linear}
+  .focus-running .focus-dial::after{
+    content:"";position:absolute;inset:-4px;border:1px solid var(--dial-color);border-radius:50%;
+    pointer-events:none;animation:studio-halo 2.6s ease-in-out infinite;
+  }
+  :is(#view .card,#view .library-shelf,.chat-room-header,.code-workspace-bar,.book-editor-top){
+    position:relative;
+  }
+  :is(#view .card,#view .library-shelf,.chat-room-header,.code-workspace-bar,.book-editor-top)::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+    background:radial-gradient(230px circle at var(--studio-x,50%) var(--studio-y,50%),#a8c9ff24,transparent 78%);
+    transition:opacity .3s ease;
+  }
+  :is(#view .card,#view .library-shelf,.chat-room-header,.code-workspace-bar,.book-editor-top).studio-under-pointer::before{opacity:1}
+  .library-shelf:is(.is-drop-target,.is-receiving){
+    box-shadow:inset 0 0 25px #c5dfff27,0 0 25px #aacbff19;
+    animation:studio-drop-zone 1.7s ease-in-out infinite;
+  }
+  .library-shelf .book-landed{animation:book-land .62s cubic-bezier(.17,.78,.25,1) both}
+  .library-shelf .book-landed::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;border:1px solid #dceaff;
+    pointer-events:none;animation:studio-drop-ripple .78s cubic-bezier(.16,.72,.3,1) both;
+  }
+  .chat-room-header .chat-room-icon{
+    background:linear-gradient(130deg,#292b2d,#4a586d,#292b2d) 0 50% / 220% 220%;
+    animation:studio-chat-light 7s ease-in-out infinite alternate;
   }
   .sidebar .logo,.chat-room-header .chat-room-icon,.library-shelf>header,
   .code-workspace-bar,.book-editor-top,.focus-running .icon-heading,.study-profile-hero{
@@ -72,4 +153,12 @@
   @keyframes studio-light-drift{from{translate:-8% 9%;opacity:.48}to{translate:9% -7%;opacity:.9}}
   @keyframes studio-halo{0%,100%{opacity:.2;scale:1}50%{opacity:.64;scale:1.075}}
   @keyframes studio-edge-light{0%,8%{background-position:-76% 0;opacity:0}24%,58%{opacity:.85}78%,100%{background-position:176% 0;opacity:0}}
+  @keyframes studio-system-drift{from{translate:0 5px;rotate:-5deg}to{translate:0 -9px;rotate:7deg}}
+  @keyframes studio-orbit-near{from{transform:rotateX(63deg) rotateZ(30deg)}to{transform:rotateX(63deg) rotateZ(390deg)}}
+  @keyframes studio-orbit-far{from{transform:rotateY(57deg) rotateZ(-32deg)}to{transform:rotateY(57deg) rotateZ(328deg)}}
+  @keyframes studio-orbit-inner{from{transform:rotateY(-52deg) rotateZ(24deg)}to{transform:rotateY(-52deg) rotateZ(384deg)}}
+  @keyframes studio-star-core{from{opacity:.6;scale:.88}to{opacity:1;scale:1.13}}
+  @keyframes studio-drop-zone{50%{box-shadow:inset 0 0 39px #c5dfff43,0 0 18px #aacbff27}}
+  @keyframes studio-drop-ripple{from{scale:1;opacity:.84}to{scale:1.075;opacity:0}}
+  @keyframes studio-chat-light{to{background-position:100% 50%}}
 }

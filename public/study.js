@@ -6,7 +6,7 @@ import { focusSounds } from './study-clock.js';
 export function mountFocus(root,clock) {
   root.innerHTML = `<section class="library-focus" aria-label="Timer de foco">
     <div><h2 class="icon-heading">${icon('timer')} Timer de foco</h2><p id="focus-mode" class="meta"></p></div>
-    <div id="focus-clock" aria-label="Tempo restante"></div>
+    <div class="focus-dial"><div id="focus-clock" aria-label="Tempo restante"></div></div>
     <div class="actions"><button id="focus-start" class="button primary"></button><button id="focus-reset" class="button">Reiniciar etapa</button><button id="focus-next" class="button">Próxima etapa</button><button id="focus-settings" class="button" aria-expanded="false">Editar cronograma</button></div>
     <p class="meta" role="status"></p>
     <form class="focus-planner" hidden>
@@ -21,6 +21,8 @@ export function mountFocus(root,clock) {
   const form = root.querySelector('form');
   const list = form.querySelector('ol');
   const status = root.querySelector('[role=status]');
+  const panel = root.querySelector('.library-focus');
+  const dial = root.querySelector('.focus-dial');
   const feedback = form.querySelector('[role=status]');
   const sounds = form.elements.sound;
   for (const [key,label] of Object.entries(focusSounds)) sounds.add(new Option(label,key));
@@ -89,7 +91,9 @@ export function mountFocus(root,clock) {
         find('clock').animate([{opacity:1,scale:1},{opacity:.8,scale:1.085},{opacity:1,scale:1}],{duration:480,easing:'ease-out'});
       }
     }
-    root.querySelector('.library-focus').classList.toggle('focus-running',running);
+    panel.classList.toggle('focus-running',running);
+    panel.classList.toggle('focus-break',stage.kind === 'break');
+    dial.style.setProperty('--studio-progress',360*(1-remaining/(stage.minutes*60))+'deg');
     find('mode').textContent = stage.name+' · '+stage.minutes+' min · '+(index+1)+'/'+stages.length;
     find('clock').textContent = Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
     find('start').textContent = running ? 'Pausar' : finished ? 'Recomeçar cronograma' : remaining < stage.minutes*60 ? 'Continuar' : 'Iniciar';
