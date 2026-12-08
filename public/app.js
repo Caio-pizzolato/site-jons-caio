@@ -8,6 +8,7 @@ import { setPortraits, setPortraitPage } from './portraits.js';
 import { mountCommunity } from './community.js';
 import { mountFocus, mountStudy } from './study.js';
 import { mountStudyProfile } from './study-profile.js';
+import { mountGoalWall, mountPeople } from './study-people.js';
 import { startStudyClock } from './study-clock.js';
 import { mountCode } from './code-studio.js';
 import { mountFinodromo } from './finodromo.js';
@@ -18,7 +19,7 @@ const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const kinds = {resumo:['Resumo','file-text',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
-const routes = {inicio:'Visão geral',biblioteca:'Biblioteca',guias:'Guias de estudo',exercicios:'Exercícios',jogo:'Arena',estudos:'Biblioteca',cartoes:'Cartões de revisão',agenda:'Agenda',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx',perfil:'Perfil'};
+const routes = {inicio:'Visão geral',pessoas:'Pessoas',biblioteca:'Biblioteca',guias:'Guias de estudo',exercicios:'Exercícios',jogo:'Arena',estudos:'Biblioteca',cartoes:'Cartões de revisão',agenda:'Agenda',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx',perfil:'Perfil'};
 const configured = Boolean(shared.url && shared.key);
 const dialog = $('#dialog');
 const content = $('#dialog-content');
@@ -114,6 +115,10 @@ function render() {
     disposeView = mountStudy(view,client,page === 'cartoes' ? 'flashcard' : 'task');
     return;
   }
+  if (page === 'pessoas') {
+    disposeView = mountPeople(view,client);
+    return;
+  }
   if (page === 'perfil') {
     const userId = profileRoute() || session.user.id;
     disposeView = mountStudyProfile(view,client,{
@@ -166,6 +171,10 @@ function render() {
     view.querySelector('.hero').prepend(scene);
     view.querySelector('.hero-copy').insertAdjacentHTML('afterbegin',heroBrand);
     showCards($('#cards'),books.slice(0,3));
+    const wall = document.createElement('section');
+    wall.className = 'study-goal-wall';
+    view.querySelector('.stats').after(wall);
+    mountGoalWall(wall,client);
     return;
   }
 

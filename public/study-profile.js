@@ -153,17 +153,18 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
         weekly.append(info,progress);
         focus.append(weekly);
       }
-      focus.append(dom('p','meta',own && !profile.focus.shared
-        ? 'Sessões de 25 minutos concluídas no timer. Estes números estão visíveis só para você.'
-        : 'Sessões de 25 minutos concluídas no timer.'));
+      if (own && !profile.focus.shared) focus.append(dom('p','meta','Seu histórico de foco é privado.'));
       side.append(focus);
     }
 
     const collection = dom('div','study-profile-collection');
     const goals = dom('section','study-profile-panel');
     goals.append(heading('Metas públicas','list-checks'));
+    if (profile.weekly_goal > 0 && !profile.focus) {
+      goals.append(dom('p','meta','Meta semanal de foco: '+hours(profile.weekly_goal)+'.'));
+    }
     if (!profile.goals?.length) goals.append(dom('p','meta',own
-      ? 'Você pode publicar suas metas em Editar perfil.' : 'Nenhuma meta pública por enquanto.'));
+      ? 'Adicione suas metas em Editar perfil.' : 'Nenhuma meta cadastrada por enquanto.'));
     else {
       const list = dom('ul','study-profile-goals');
       for (const goal of profile.goals) {
@@ -207,7 +208,8 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
         <div class="study-profile-cover-preview" data-profile-cover></div>
       </section>
       <section class="study-profile-panel study-profile-edit-goals">
-        <h2 class="study-profile-section-heading">${icon('list-checks')} Metas e privacidade</h2>
+        <h2 class="study-profile-section-heading">${icon('list-checks')} Metas públicas</h2>
+        <p class="meta">Todas as metas aparecem no seu perfil para quem tem conta no Estúdio.</p>
         <label class="option"><input name="show_focus" type="checkbox"> Mostrar meu tempo de estudo no perfil</label>
         <label>Meta semanal de foco em minutos<input name="weekly_goal" type="number" min="0" max="6000" step="1" placeholder="0"></label>
         <p class="meta">Use 0 se quiser deixar a meta semanal em branco.</p>
@@ -278,12 +280,11 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
         return [wrapper,input];
       }
       const [progress,done] = option('Concluída',goal.done);
-      const [visibility,shared] = option('Mostrar no perfil',goal.shared);
       const deleteButton = action('Remover','x',() => row.remove());
       const options = dom('div','study-profile-goal-options');
-      options.append(progress,visibility,deleteButton);
+      options.append(progress,deleteButton);
       row.append(dom('legend','','Meta'),title,options);
-      row.readGoal = () => ({title:title.value.trim(),done:done.checked,shared:shared.checked});
+      row.readGoal = () => ({title:title.value.trim(),done:done.checked,shared:true});
       goals.append(row);
       if (focus) title.focus();
     }
