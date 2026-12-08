@@ -25,7 +25,9 @@ const view = $('#view');
 const filters = {search:'',scope:'',favorites:'',sort:'',tag:''};
 let items = [];
 let shelves = [];
-let selectedShelf = null;
+let libraryFilter = 'all';
+let movedBookId;
+const movingBooks = new Set();
 let scores = [];
 let solved = {};
 let client, session, profile, synced = false, disposeView;
@@ -165,41 +167,28 @@ function render() {
     disposeView = mountFocus(focus,studyClock);
   }
   if (page === 'biblioteca') {
-    const shelfPanel = document.createElement('section');
-    shelfPanel.className = 'library-shelves';
-    shelfPanel.innerHTML = '<div class="section-heading"><h2>Estantes</h2><button class="button" id="new-shelf">Nova estante</button></div><div class="shelf-options" aria-label="Estantes da biblioteca"></div>';
-    const options = shelfPanel.querySelector('.shelf-options');
-    for (const shelf of [{id:null,name:'Livros avulsos'},...shelves]) {
+    const toolbar = document.createElement('div');
+    toolbar.className = 'library-toolbar';
+    toolbar.innerHTML = '<div class="shelf-options" role="group" aria-label="Exibir na biblioteca"></div><button class="button" id="new-shelf">Nova estante</button>';
+    for (const [value,label] of [['all','Tudo'],['loose','Só avulsos'],['shelves','Só estantes']]) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'button shelf-option';
-      button.setAttribute('aria-pressed',String(selectedShelf === shelf.id));
-      const count = books.filter(book => (book.shelfId || null) === shelf.id).length;
-      button.textContent = shelf.name + ' · ' + count;
-      button.onclick = () => { selectedShelf = shelf.id; render(); };
-      options.append(button);
+      button.setAttribute('aria-pressed',String(libraryFilter === value));
+      button.textContent = label;
+      button.onclick = () => {
+        libraryFilter = value;
+        for (const option of toolbar.querySelectorAll('.shelf-option')) option.setAttribute('aria-pressed',String(option === button));
+        update();
+      };
+      toolbar.firstElementChild.append(button);
     }
-    shelfPanel.querySelector('#new-shelf').onclick = createShelf;
-    view.querySelector('.filters').before(shelfPanel);
-    const controls = document.createElement('div');
-    controls.className = 'section-heading shelf-heading';
-    const heading = document.createElement('h2');
-    heading.textContent = shelves.find(shelf => shelf.id === selectedShelf)?.name || 'Livros avulsos';
-    controls.append(heading);
-    if (selectedShelf) {
-      const create = document.createElement('button');
-      create.type = 'button';
-      create.className = 'button primary';
-      create.textContent = 'Novo livro nesta estante';
-      create.onclick = () => editor({type:'livro',shelfId:selectedShelf});
-      controls.append(create);
-    }
-    view.querySelector('.filters').before(controls);
+    toolbar.querySelector('#new-shelf').onclick = createShelf;
+    view.querySelector('.filters').after(toolbar);
   }
   const update = () => {
     const matching = entries.filter(item =>
       (page !== 'exercicios' || item.type === 'exercicio') &&
-      (page !== 'biblioteca' || (item.shelfId || null) === selectedShelf) &&
       (!filters.scope || item.scope === filters.scope) &&
       (page !== 'biblioteca' || ((!filters.favorites || item.favorite) && (!filters.tag || item.tags?.includes(filters.tag)))) &&
       norm([item.title,item.subject,item.filename || '',...(item.tags || [])].join(' ')).includes(norm(filters.search.trim()))
@@ -207,7 +196,8 @@ function render() {
     if (page === 'biblioteca' && filters.sort) {
       matching.sort((a,b) => a[filters.sort].localeCompare(b[filters.sort],'pt-BR'));
     }
-    showCards($('#cards'),matching);
+    if (page === 'biblioteca') drawLibrary($('#cards'),matching);
+    else showCards($('#cards'),matching);
   };
   for (const key of Object.keys(filters)) {
     const input = $('#' + key);
@@ -219,6 +209,98 @@ function render() {
   update();
 }
 
+function drawLibrary(root,books) {
+  root.className = 'library-collection';
+  root.replaceChildren();
+  let dragged;
+  const sections = [
+    ...(libraryFilter !== 'shelves' ? [{id:null,name:'Livros avulsos'}] : []),
+    ...(libraryFilter !== 'loose' ? shelves : [])
+  ];
+  for (const shelf of sections) {
+    const entries = books.filter(book => (book.shelfId || null) === shelf.id);
+    const section = document.createElement('section');
+    section.className = 'library-shelf';
+    section.innerHTML = '<header class="section-heading"><div><h2></h2><p class="meta"></p></div><button class="button" type="button"></button></header><div class="grid"></div>';
+    section.querySelector('h2').textContent = shelf.name;
+    section.querySelector('p').textContent = entries.length+' '+(entries.length === 1 ? 'livro' : 'livros');
+    const create = section.querySelector('button');
+    create.textContent = shelf.id ? 'Novo livro nesta estante' : 'Novo livro avulso';
+    create.onclick = () => editor({type:'livro',shelfId:shelf.id});
+    const grid = section.querySelector('.grid');
+    showCards(grid,entries);
+    if (!entries.length) grid.querySelector('.empty').textContent = filters.search || filters.scope || filters.tag || filters.favorites
+      ? 'Nenhum livro corresponde aos filtros.' : shelf.id ? 'Arraste um livro para cá ou escreva um novo.' : 'Nenhum livro avulso.';
+    grid.querySelectorAll('.book-card').forEach((card,index) => {
+      const book = entries[index];
+      card.draggable = true;
+      for (const image of card.querySelectorAll('img')) image.draggable = false;
+      if (book.id === movedBookId) card.classList.add('book-landed');
+      const move = document.createElement('button');
+      move.type = 'button';
+      move.className = 'button book-card-move';
+      move.textContent = 'Mover';
+      move.setAttribute('aria-label','Mover '+book.title);
+      move.onclick = () => moveBook(book);
+      card.append(move);
+      card.ondragstart = event => {
+        if (movingBooks.has(book.id)) { event.preventDefault(); return; }
+        dragged = book;
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain',book.id);
+        requestAnimationFrame(() => { if (dragged === book) card.classList.add('is-dragging'); });
+      };
+      card.ondragend = () => {
+        dragged = undefined;
+        card.classList.remove('is-dragging');
+        for (const target of root.querySelectorAll('.is-drop-target')) target.classList.remove('is-drop-target');
+      };
+    });
+    section.ondragover = event => {
+      if (!dragged || (dragged.shelfId || null) === shelf.id) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      section.classList.add('is-drop-target');
+    };
+    section.ondragleave = event => {
+      if (!(event.relatedTarget instanceof Node) || !section.contains(event.relatedTarget)) section.classList.remove('is-drop-target');
+    };
+    section.ondrop = async event => {
+      if (!dragged || (dragged.shelfId || null) === shelf.id) return;
+      event.preventDefault();
+      const book = dragged;
+      section.classList.remove('is-drop-target');
+      section.classList.add('is-receiving');
+      try {
+        await saveBookLocation(book,shelf.id);
+        if (currentRoute() === 'biblioteca') render();
+        notify(shelf.id ? 'Livro movido para '+shelf.name+'.' : 'Livro devolvido aos avulsos.');
+      } catch (error) {
+        section.classList.remove('is-receiving');
+        notify(error.message || 'Não foi possível mover o livro.');
+      }
+    };
+    root.append(section);
+  }
+  movedBookId = undefined;
+  if (!sections.length) root.innerHTML = '<p class="empty">Você ainda não criou nenhuma estante.</p>';
+}
+
+async function saveBookLocation(book,shelfId) {
+  if (movingBooks.has(book.id)) throw Error('Este livro já está sendo movido.');
+  const accountId = session.user.id;
+  movingBooks.add(book.id);
+  try {
+    const {data,error} = await client.from('personal_materials').update({shelf_id:shelfId}).eq('id',book.id).select('shelf_id').single();
+    if (error) throw error;
+    if (session?.user.id !== accountId) return;
+    items = items.map(item => item.id === book.id ? {...item,shelfId:data.shelf_id} : item);
+    movedBookId = book.id;
+  } finally {
+    movingBooks.delete(book.id);
+  }
+}
+
 function createShelf() {
   open('Nova estante','<form id="create-shelf"><label>Nome da estante<input name="name" required maxlength="80" placeholder="Ex.: Programação"></label><button class="button primary" type="submit">Criar estante</button><p class="meta" role="status"></p></form>');
   $('#create-shelf').onsubmit = event => runForm(event,async () => {
@@ -228,7 +310,7 @@ function createShelf() {
     if (error?.code === '23505') throw Error('Já existe uma estante com esse nome.');
     if (error) throw error;
     shelves = [...shelves,data].sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
-    selectedShelf = data.id;
+    if (libraryFilter === 'loose') libraryFilter = 'all';
     dialog.close();
     render();
     notify('Estante criada.');
@@ -241,9 +323,7 @@ function moveBook(item) {
   open('Mover livro','<p>'+safe(item.title)+'</p><form id="move-book-form"><label>Destino<select name="shelf">'+choices+'</select></label><button class="button primary" type="submit">Mover livro</button><p class="meta" role="status"></p></form>');
   $('#move-book-form').onsubmit = event => runForm(event,async () => {
     const shelfId = new FormData(event.target).get('shelf') || null;
-    const {error} = await client.from('personal_materials').update({shelf_id:shelfId}).eq('id',item.id).select('id').single();
-    if (error) throw error;
-    items = items.map(book => book.id===item.id ? {...book,shelfId} : book);
+    await saveBookLocation(item,shelfId);
     dialog.close();
     render();
     notify(shelfId?'Livro movido para a estante.':'Livro devolvido aos avulsos.');
@@ -609,7 +689,6 @@ async function refresh() {
   if (ranking.error) throw ranking.error;
   items = materials.map(row => ({...row.payload,publicBook:row.public_book,shelfId:row.shelf_id}));
   shelves = savedShelves;
-  if (!shelves.some(shelf => shelf.id === selectedShelf)) selectedShelf = null;
   scores = ranking.data;
   solved = Object.fromEntries(answers.map(row => [row.exercise_id,row.answer]));
   flightIds = portraits.map(row => row.user_id).join(',');
@@ -702,7 +781,7 @@ function account(signingUp = false) {
       synced = false;
       items = [];
       shelves = [];
-      selectedShelf = null;
+      libraryFilter = 'all';
       scores = [];
       solved = {};
       setPortraits(null);
@@ -732,7 +811,7 @@ function account(signingUp = false) {
 
 document.querySelectorAll('[data-icon]').forEach(node => { node.replaceChildren(iconNode(node.dataset.icon)); });
 $('#account').onclick = () => canWrite() ? showPublicProfile(session.user.id) : account();
-$('#add').onclick = () => editor({type:'livro',shelfId:currentRoute()==='biblioteca' ? selectedShelf : null});
+$('#add').onclick = () => editor({type:'livro'});
 window.addEventListener('hashchange', () => { if (location.hash !== '#conteudo') render(); });
 render();
 if (configured) {
@@ -745,8 +824,8 @@ if (configured) {
         session = profile = undefined;
         synced = false;
         items = [];
-      shelves = [];
-      selectedShelf = null;
+        shelves = [];
+        libraryFilter = 'all';
         scores = [];
         solved = {};
         setPortraits(null);

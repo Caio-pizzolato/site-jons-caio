@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/study-profile.css">
   <link rel="stylesheet" href="/appearance.css">
   <link rel="stylesheet" href="/library-shelves.css">
+  <link rel="stylesheet" href="/studio-motion.css">
   <script type="module" src="/app.js"></script>
   <script type="module" src="/portraits.js"></script>
 </head>
@@ -39,7 +40,12 @@
     <p class="status" id="status" role="status"></p>
   </main>
   <div class="portrait-flight" hidden role="group" aria-label="Fotos voadoras"></div>
-  <div class="portrait-stage" aria-hidden="true" hidden><img alt=""></div>
+  <div class="portrait-stage" aria-hidden="true" hidden>
+    <div class="portrait-feature"><div class="portrait-orbit"></div><img alt="">
+      <p class="portrait-name"><span class="portrait-meter"><i></i><i></i><i></i></span><span data-portrait-name></span></p>
+    </div>
+  </div>
+  <span class="sr-only" id="portrait-now-playing" role="status"></span>
   <audio id="portrait-audio" src="/voce-vem-almocar.mp3" preload="auto"></audio>
   <p class="portrait-status" role="status" hidden></p>
   <dialog id="dialog" aria-labelledby="dialog-title"><div id="dialog-content"></div></dialog>

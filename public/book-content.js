@@ -2,6 +2,7 @@ import { dom, labelButton } from './tool-ui.js';
 import { iconNode } from './icons.js';
 import { validBookImage, resizeBookImage } from './book-media.js';
 import { formatBookText } from './editor-assets/book-markdown.js';
+import { bookAttachment } from './book-attachments.js';
 
 const types = {
   text: 'Texto',
@@ -636,16 +637,6 @@ async function encodeFile(file) {
   return btoa(chunks.join(''));
 }
 
-function downloadAttachment(block) {
-  if (typeof block.data !== 'string' || typeof block.filename !== 'string') return;
-  const bytes = Uint8Array.from(atob(block.data),character => character.charCodeAt(0));
-  const link = dom('a');
-  link.href = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
-  link.download = block.filename.split(/[\\/]/).at(-1);
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href),10000);
-}
-
 function slideDeck(slides) {
   const deck = dom('section','book-deck');
   deck.setAttribute('aria-label','Apresentação de slides');
@@ -746,11 +737,7 @@ function renderBlock(block, key) {
   } else if (block.type === 'attachment') {
     if (block.body) section.append(dom('p','reading',block.body));
     if (typeof block.data !== 'string') return section;
-    const download = labelButton('Baixar '+(block.filename || 'arquivo'),() => {
-      try { downloadAttachment(block); }
-      catch { download.textContent = 'Arquivo indisponível'; }
-    });
-    section.append(download);
+    section.append(bookAttachment(block));
   } else if (block.type === 'github' || block.type === 'link') {
     const url = bookLink(block.url,block.type === 'github');
     if (url) {

@@ -115,6 +115,7 @@ export function mountCommunity(root, client, userId, openProfile) {
   const messages = new Map();
   let oldest, newest, busy = false, disposed = false, firstLoad = true;
   let signature, pending;
+  let visibleMessages;
 
   const report = error => { if (!disposed) status.textContent = error.message || 'Ocorreu um erro na conversa.'; };
   const check = ({data,error}) => { if (error) throw error; return data; };
@@ -173,6 +174,9 @@ export function mountCommunity(root, client, userId, openProfile) {
       const author = authors.get(row.user_id) || {username:row.flight_profiles?.username || 'Conta do Estúdio'};
       const article = document.createElement('article');
       article.className = 'chat-message' + (row.user_id === userId ? ' chat-mine' : '');
+      if (visibleMessages && !visibleMessages.has(row.id) && jump !== 'older') {
+        article.classList.add('chat-message-arriving');
+      }
       const line = document.createElement('div');
       line.className = 'chat-line';
       const byline = document.createElement('div');
@@ -240,6 +244,7 @@ export function mountCommunity(root, client, userId, openProfile) {
       line.append(actions);
       feed.append(article);
     }
+    visibleMessages = new Set(rows.map(row => row.id));
     if (jump === 'older') feed.scrollTop += feed.scrollHeight - previous;
     else if (jump === 'newest' || nearBottom) scrollToLatest();
     syncJump();

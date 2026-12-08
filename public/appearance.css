@@ -241,3 +241,36 @@ dialog.book-reading-dialog { background:#101112;color:var(--ink);color-scheme:da
   @keyframes book-menu-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
 }
 @media(max-width:600px){.book-writing{font-size:1.06rem}.book-writing-format{position:static;margin-bottom:6px}}
+.book-attachment-preview{display:grid;gap:10px;margin:10px 0;min-width:0}
+.book-attachment-caption,.book-pdf-controls{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;color:var(--muted);font:500 .85rem system-ui}
+.book-attachment-caption span{overflow-wrap:anywhere}
+.book-attachment-caption .button,.book-pdf-controls .button{font:500 .78rem system-ui;padding:5px 8px;min-height:30px}
+.book-attachment-preview :is(img,video,audio){max-width:100%;display:block;margin:auto}
+book-pdf-preview{display:block;min-height:45px}
+.book-pdf-controls{justify-content:center;margin-bottom:10px}
+.book-pdf-page canvas{display:block;width:auto;max-width:100%;height:auto;margin:auto;border-radius:4px;background:#fff;cursor:auto}
+.book-pdf-transcript{color:var(--muted);margin:9px 0;font:500 .82rem/1.5 system-ui}
+.book-attachment-text{max-height:25rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.book-office-preview{max-height:32rem;overflow:auto}
+.book-office-section{overflow-wrap:anywhere}
+.book-office-section h4{margin-block:10px 4px}
+.book-office-table{overflow:auto}
+.book-office-table table{border-collapse:collapse;font:500 .83rem/1.4 system-ui}
+.book-office-table td{padding:5px 8px;border:1px solid var(--border);min-width:2em}
+.portrait-stage{z-index:30;background:#101115a8;backdrop-filter:blur(4px)}
+#portrait-now-playing{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.portrait-feature{position:relative;display:grid;justify-items:center;isolation:isolate}
+.portrait-feature img{width:min(70vw,55vh,440px);height:auto;box-shadow:0 16px 78px #0009;border:2px solid #e4e9f3;position:relative}
+.portrait-orbit{position:absolute;inset:-7% -7% 12%;border-radius:50%;border:1px solid #ecf3ff38;box-shadow:0 0 40px #bcd6fa33}
+.portrait-name{position:relative;display:flex;align-items:center;gap:11px;max-width:85vw;margin:18px 0 0;padding:8px 16px;border:1px solid #f5f8ff30;border-radius:30px;background:#1a1d23d9;color:#f5f8ff;font:600 clamp(1rem,3vw,1.4rem) system-ui;box-shadow:0 8px 24px #0008;overflow-wrap:anywhere}
+.portrait-meter{display:flex;align-items:center;gap:3px;height:16px}
+.portrait-meter i{display:block;width:3px;height:11px;border-radius:4px;background:#d8e7ff}
+@media(prefers-reduced-motion:no-preference){
+  .portrait-name{animation:portrait-name-in .55s .14s both cubic-bezier(.2,.8,.2,1)}
+  .portrait-orbit{animation:portrait-orbit-pulse 2s ease-in-out infinite}
+  .portrait-meter i{animation:portrait-meter-beat .8s ease-in-out infinite alternate}
+  .portrait-meter i:nth-child(2){animation-delay:-.5s}.portrait-meter i:nth-child(3){animation-delay:-.25s}
+  @keyframes portrait-name-in{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes portrait-orbit-pulse{50%{transform:scale(1.055);opacity:.5}}
+  @keyframes portrait-meter-beat{from{transform:scaleY(.35)}to{transform:scaleY(1.4)}}
+}

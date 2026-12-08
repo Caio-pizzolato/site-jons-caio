@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/editor.js --bundle --splitting --format=esm --minify --outdir=public/editor-assets && node scripts/build-workspace.mjs && node scripts/build-icons.mjs"
+    "build": "esbuild src/editor.js --bundle --splitting --format=esm --minify --outdir=public/editor-assets && node scripts/build-workspace.mjs && node scripts/build-icons.mjs && node scripts/build-pdf.mjs && esbuild src/book-office.js --bundle --format=esm --minify --outfile=public/editor-assets/book-office.js"
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2",
@@ -30,8 +30,10 @@
     "browsercc": "0.1.1",
     "codemirror": "6.0.2",
     "dayjs": "1.11.23",
+    "fflate": "0.8.3",
     "lodash": "4.18.1",
     "markdown-it": "14.3.3",
+    "pdfjs-dist": "6.5.438",
     "prettier": "3.10.2",
     "skulpt": "1.2.0",
     "sql.js": "1.17.0",

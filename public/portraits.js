@@ -9,6 +9,8 @@ const preference = 'estudio-rostos-desativados';
 const audio = document.querySelector('#portrait-audio');
 const stage = document.querySelector('.portrait-stage');
 const photo = stage.querySelector('img');
+const name = stage.querySelector('[data-portrait-name]');
+const nowPlaying = document.querySelector('#portrait-now-playing');
 const status = document.querySelector('.portrait-status');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let active;
@@ -20,6 +22,7 @@ function finish(completed, failed = false) {
   active = undefined;
   flight?.cancel();
   stage.hidden = true;
+  nowPlaying.textContent = '';
   if (!completed) audio.pause();
   if (failed) {
     status.hidden = false;
@@ -39,6 +42,8 @@ group.addEventListener('click', async event => {
     status.hidden = true;
     portraits.forEach(({button}) => { button.disabled = true; });
     photo.src = button.querySelector('img').src;
+    name.textContent = button.dataset.username;
+    nowPlaying.textContent = 'Tocando áudio de '+button.dataset.username;
     stage.classList.toggle('is-second', button.classList.contains('portrait-second'));
     stage.hidden = false;
     button.hidden = true;
@@ -98,6 +103,8 @@ export function setPortraits(profiles) {
     const previous = portraits.get(profile.user_id);
     if (previous?.avatar === profile.avatar) {
       previous.button.dataset.sound = profile.sound || '';
+      previous.button.dataset.username = profile.username;
+      previous.button.setAttribute('aria-label','Tocar áudio de '+profile.username);
       next.set(profile.user_id,previous);
       continue;
     }
@@ -107,6 +114,7 @@ export function setPortraits(profiles) {
     button.className = 'portrait profile-portrait' + (index % 2 ? ' portrait-second' : '');
     button.dataset.id = profile.user_id;
     button.dataset.sound = profile.sound || '';
+    button.dataset.username = profile.username;
     button.style.setProperty('--flight-delay', '-' + ((index + 1) * 8.4 % 22) + 's');
     button.style.setProperty('--still-left', (15 + index * 13 % 65) + '%');
     button.style.setProperty('--still-top', (17 + index * 19 % 54) + '%');

@@ -1,0 +1,48 @@
+@media (prefers-reduced-motion:no-preference) {
+  #view > :is(.hero,.page-heading,.tools-heading,.ufop-page,.chat-room,.code-workspace,.code-workspace-bar,.study-profile-hero,.arena),
+  .book-editor-screen,.book-chapter-editor:not([hidden]),.book-reading-page:not([hidden]),.focus-planner:not([hidden]) {
+    animation:studio-arrive .32s cubic-bezier(.2,.72,.25,1) both;
+  }
+  #view > :is(.stats,.quick-links),.library-shelf,.study-profile-panel {
+    animation:studio-arrive .34s .035s cubic-bezier(.2,.72,.25,1) both;
+  }
+  .library-shelf:nth-child(2){animation-delay:.075s}
+  .library-shelf:nth-child(3){animation-delay:.115s}
+  .library-shelf:nth-child(4){animation-delay:.155s}
+  .chat-message-arriving,.book-pdf-page canvas,.book-office-preview{
+    animation:studio-arrive .28s cubic-bezier(.16,.8,.28,1) both;
+  }
+  dialog[open]{animation:studio-dialog .26s cubic-bezier(.2,.72,.25,1) both}
+  dialog.book-reading-dialog[open]{animation:studio-reveal .28s ease-out both}
+  dialog[open]::backdrop{animation:studio-reveal .2s ease-out both}
+
+  .hero::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(ellipse at 83% 24%,#c1d9ff27,transparent 52%),
+      repeating-linear-gradient(125deg,transparent 0 45px,#a7caff11 46px,transparent 47px 68px);
+    mask-image:linear-gradient(100deg,transparent 34%,#000 92%);
+    animation:studio-ambient 8s ease-in-out infinite alternate;
+  }
+  .hero-copy{position:relative;z-index:1}
+  .sidebar nav a,.workspace,.button,.chat-send,.book-icon-button,.book-card .book-cover,
+  .code-folder,.repo-choice,.ufop-name,.chat-reactions button,.book-reading-link{
+    transition:translate .18s ease,scale .18s ease,background-color .18s,color .18s,border-color .18s,box-shadow .18s;
+  }
+  .sidebar nav a[aria-current="page"] .site-icon{animation:studio-nav .27s ease-out both}
+  .sidebar nav a:active,.workspace:active,.button:active,.chat-send:active,.book-icon-button:active{scale:.975}
+  .chat-reactions [aria-pressed="true"]{animation:studio-nav .3s ease-out both}
+  .focus-running #focus-clock{animation:studio-focus-start .45s ease-out both}
+  @media (hover:hover){
+    .sidebar nav a:hover,.book-reading-link:hover,.ufop-name:hover{translate:2px 0}
+    .button:enabled:hover,.chat-send:enabled:hover{translate:0 -1px}
+    .book-card:hover .book-cover{translate:0 -3px;scale:1.025}
+    :is(.quick-links .card,.study-profile-stat,.repo-choice,.code-folder):hover{background-color:#ffffff08}
+  }
+  @keyframes studio-arrive{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}
+  @keyframes studio-reveal{from{opacity:0}to{opacity:1}}
+  @keyframes studio-dialog{from{opacity:0;translate:0 8px;scale:.985}to{opacity:1;translate:0 0;scale:1}}
+  @keyframes studio-ambient{from{opacity:.45;translate:-1.2% 0}to{opacity:1;translate:1.2% 0}}
+  @keyframes studio-nav{0%{scale:.91}70%{scale:1.08}100%{scale:1}}
+  @keyframes studio-focus-start{from{opacity:.7}to{opacity:1}}
+}

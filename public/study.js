@@ -1,18 +1,99 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
 import { icon } from './icons.js';
 
+import { focusSounds } from './study-clock.js';
+
 export function mountFocus(root,clock) {
-  root.innerHTML = `<section class="library-focus" aria-label="Timer de foco"><div><h2 class="icon-heading">${icon('timer')} Timer de foco</h2><p id="focus-mode" class="meta"></p></div><div id="focus-clock" aria-label="Tempo restante"></div><div class="actions"><button id="focus-start" class="button primary"></button><button id="focus-reset" class="button">Reiniciar</button><button id="focus-swap" class="button"></button></div><p class="meta" role="status"></p></section>`;
+  root.innerHTML = `<section class="library-focus" aria-label="Timer de foco">
+    <div><h2 class="icon-heading">${icon('timer')} Timer de foco</h2><p id="focus-mode" class="meta"></p></div>
+    <div id="focus-clock" aria-label="Tempo restante"></div>
+    <div class="actions"><button id="focus-start" class="button primary"></button><button id="focus-reset" class="button">Reiniciar etapa</button><button id="focus-next" class="button">Próxima etapa</button><button id="focus-settings" class="button" aria-expanded="false">Editar cronograma</button></div>
+    <p class="meta" role="status"></p>
+    <form class="focus-planner" hidden>
+      <h3>Cronograma de foco</h3><ol class="focus-stages"></ol>
+      <button class="button" type="button" data-add>Adicionar etapa</button>
+      <div class="focus-audio"><label>Som ao terminar<select name="sound"></select></label><button class="button" type="button" data-preview>Ouvir som</button></div>
+      <label class="option"><input type="checkbox" name="autoAdvance"> Iniciar a próxima etapa automaticamente</label>
+      <div class="actions"><button class="button primary" type="submit">Salvar cronograma</button><button class="button" type="button" data-cancel>Cancelar</button></div><p class="meta" role="status"></p>
+    </form>
+  </section>`;
   const find = id => root.querySelector('#focus-'+id);
+  const form = root.querySelector('form');
+  const list = form.querySelector('ol');
+  const status = root.querySelector('[role=status]');
+  const feedback = form.querySelector('[role=status]');
+  const sounds = form.elements.sound;
+  for (const [key,label] of Object.entries(focusSounds)) sounds.add(new Option(label,key));
+  function addStage(stage) {
+    const row = dom('li','focus-stage');
+    row.innerHTML = '<label>Nome<input maxlength="45" required></label><label>Tipo<select><option value="focus">Estudo</option><option value="break">Pausa</option></select></label><label>Minutos<input type="number" min="1" max="180" required></label>';
+    row.querySelector('input').value = stage.name;
+    row.querySelector('select').value = stage.kind;
+    row.querySelector('[type=number]').value = stage.minutes;
+    const buttons = dom('div','focus-stage-actions');
+    for (const [label,description,action] of [
+      ['↑','Subir etapa',() => row.previousElementSibling?.before(row)],
+      ['↓','Descer etapa',() => row.nextElementSibling?.after(row)],
+      ['×','Remover etapa',() => { if (list.children.length > 1) row.remove(); }]
+    ]) {
+      const button = labelButton(label,action);
+      button.setAttribute('aria-label',description);
+      buttons.append(button);
+    }
+    row.append(buttons);
+    list.append(row);
+  }
+  function showSettings(show) {
+    if (show) {
+      const options = clock.settings();
+      list.replaceChildren();
+      options.stages.forEach(addStage);
+      sounds.value = options.sound;
+      form.elements.autoAdvance.checked = options.autoAdvance;
+      feedback.textContent = '';
+    }
+    form.hidden = !show;
+    find('settings').setAttribute('aria-expanded',String(show));
+    if (show) form.querySelector('input').focus();
+    else find('settings').focus();
+  }
   find('start').onclick = () => clock.toggle();
   find('reset').onclick = () => clock.reset();
-  find('swap').onclick = () => clock.swap();
-  return clock.subscribe(({focus,remaining,running,completed}) => {
-    if (completed) root.querySelector('[role=status]').textContent = completed === 'focus' ? 'Sessão concluída.' : 'Pausa concluída.';
-    find('mode').textContent = focus ? 'Foco · 25 min' : 'Pausa · 5 min';
+  find('next').onclick = () => clock.next();
+  find('settings').onclick = () => showSettings(form.hidden);
+  form.querySelector('[data-cancel]').onclick = () => showSettings(false);
+  form.querySelector('[data-preview]').onclick = () => clock.preview(sounds.value);
+  form.querySelector('[data-add]').onclick = () => {
+    if (list.children.length >= 16) { feedback.textContent = 'O cronograma aceita até 16 etapas.'; return; }
+    const kind = list.lastElementChild.querySelector('select').value === 'focus' ? 'break' : 'focus';
+    addStage({kind,name:kind === 'focus' ? 'Estudo' : 'Pausa',minutes:kind === 'focus' ? 25 : 5});
+    list.lastElementChild.querySelector('input').focus();
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const stages = [...list.children].map(row => ({
+      name:row.querySelector('input').value.trim() || (row.querySelector('select').value === 'focus' ? 'Estudo' : 'Pausa'),
+      kind:row.querySelector('select').value,
+      minutes:row.querySelector('[type=number]').valueAsNumber
+    }));
+    try {
+      clock.configure({stages,sound:sounds.value,autoAdvance:form.elements.autoAdvance.checked});
+      showSettings(false);
+      status.textContent = 'Cronograma salvo.';
+    } catch (error) { feedback.textContent = error.message; }
+  };
+  return clock.subscribe(({index,stage,stages,remaining,running,completed,finished}) => {
+    if (completed) {
+      status.textContent = finished ? 'Cronograma concluído.' : 'Etapa concluída: '+completed+'.';
+      if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+        find('clock').animate([{opacity:1,scale:1},{opacity:.8,scale:1.085},{opacity:1,scale:1}],{duration:480,easing:'ease-out'});
+      }
+    }
+    root.querySelector('.library-focus').classList.toggle('focus-running',running);
+    find('mode').textContent = stage.name+' · '+stage.minutes+' min · '+(index+1)+'/'+stages.length;
     find('clock').textContent = Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
-    find('start').textContent = running ? 'Pausar' : 'Iniciar';
-    find('swap').textContent = focus ? 'Ir para pausa' : 'Voltar ao foco';
+    find('start').textContent = running ? 'Pausar' : finished ? 'Recomeçar cronograma' : remaining < stage.minutes*60 ? 'Continuar' : 'Iniciar';
+    find('next').disabled = index === stages.length-1;
   });
 }
 
