@@ -25,6 +25,30 @@
     animation:studio-ambient 8s ease-in-out infinite alternate;
   }
   .hero-copy{position:relative;z-index:1}
+  .hero::before{
+    content:"";position:absolute;inset:-18% -4% -18% 42%;pointer-events:none;
+    background:radial-gradient(ellipse at center,#accaff24,transparent 64%);
+    animation:studio-light-drift 13s ease-in-out infinite alternate;
+  }
+  .sidebar .logo,.chat-room-header .chat-room-icon,.library-shelf>header,
+  .code-workspace-bar,.book-editor-top,.focus-running .icon-heading,.study-profile-hero{
+    position:relative;
+  }
+  .sidebar .logo::after,.chat-room-header .chat-room-icon::after,.focus-running .icon-heading::after{
+    content:"";position:absolute;pointer-events:none;border:1px solid #e5eeff40;border-radius:inherit;
+    inset:-3px;animation:studio-halo 5.2s ease-in-out infinite;
+  }
+  .chat-room-header .chat-room-icon::after{animation-delay:-1.7s}
+  .focus-running .icon-heading::after{inset:-4px -8px;border-radius:8px;animation-duration:3.8s}
+  .library-shelf>header::after,.code-workspace-bar::after,.book-editor-top::after,.study-profile-hero::after{
+    content:"";position:absolute;inset:auto 0 0;height:1px;pointer-events:none;
+    background:linear-gradient(90deg,transparent,#bbd3ff70,transparent) no-repeat -100% 0 / 38% 100%;
+    animation:studio-edge-light 11s ease-in-out infinite;
+  }
+  .library-shelf>header::after{bottom:-5px}
+  .library-shelf:nth-child(even)>header::after,.book-editor-top::after{animation-delay:-4s}
+  .study-profile-hero::after{animation-delay:-7s}
+  .library-shelf:is(.is-drop-target,.is-receiving)>header::after{animation-play-state:paused;opacity:0}
   .sidebar nav a,.workspace,.button,.chat-send,.book-icon-button,.book-card .book-cover,
   .code-folder,.repo-choice,.ufop-name,.chat-reactions button,.book-reading-link{
     transition:translate .18s ease,scale .18s ease,background-color .18s,color .18s,border-color .18s,box-shadow .18s;
@@ -45,4 +69,7 @@
   @keyframes studio-ambient{from{opacity:.45;translate:-1.2% 0}to{opacity:1;translate:1.2% 0}}
   @keyframes studio-nav{0%{scale:.91}70%{scale:1.08}100%{scale:1}}
   @keyframes studio-focus-start{from{opacity:.7}to{opacity:1}}
+  @keyframes studio-light-drift{from{translate:-8% 9%;opacity:.48}to{translate:9% -7%;opacity:.9}}
+  @keyframes studio-halo{0%,100%{opacity:.2;scale:1}50%{opacity:.64;scale:1.075}}
+  @keyframes studio-edge-light{0%,8%{background-position:-76% 0;opacity:0}24%,58%{opacity:.85}78%,100%{background-position:176% 0;opacity:0}}
 }
