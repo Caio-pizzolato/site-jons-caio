@@ -11,6 +11,11 @@
 .library-shelf .empty{grid-column:1/-1;margin:0}
 .library-shelf .book-card{min-width:0}
 .library-shelf .book-card-move{background:transparent;box-shadow:none}
+.shelf-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.shelf-actions .library-delete{background:transparent;box-shadow:none;color:var(--muted)}
+.shelf-actions .library-delete:is(:hover,:focus-visible){color:#ffbbbf;border-color:#824a51;background:#5b293233}
+.button.library-delete-final{background:#78343e;border-color:#a04c58;color:#fff}
+.button.library-delete-final:is(:hover,:focus-visible){background:#963d4a}
 .library-shelf .is-dragging{opacity:.35}
 .library-shelf:is(.is-drop-target,.is-receiving){border-color:#cbd6e6;background:#b2c2dc15;box-shadow:inset 0 0 0 1px #cbd6e63d}
 .focus-planner{width:100%;margin-top:6px;padding-top:14px;border-top:1px solid var(--border)}

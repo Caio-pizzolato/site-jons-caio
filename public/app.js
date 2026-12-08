@@ -236,6 +236,12 @@ function drawLibrary(root,books) {
     const create = section.querySelector('button');
     create.textContent = shelf.id ? 'Novo livro nesta estante' : 'Novo livro avulso';
     create.onclick = () => editor({type:'livro',shelfId:shelf.id});
+    if (shelf.id) {
+      const actions = document.createElement('div');
+      actions.className = 'shelf-actions';
+      create.before(actions);
+      actions.append(create,deleteButton('Apagar estante',shelf.name,() => deleteShelf(shelf)));
+    }
     const grid = section.querySelector('.grid');
     showCards(grid,entries);
     if (!entries.length) grid.querySelector('.empty').textContent = filters.search || filters.scope || filters.tag || filters.favorites
@@ -251,7 +257,10 @@ function drawLibrary(root,books) {
       move.textContent = 'Mover';
       move.setAttribute('aria-label','Mover '+book.title);
       move.onclick = () => moveBook(book);
-      card.append(move);
+      const actions = document.createElement('div');
+      actions.className = 'shelf-actions';
+      actions.append(move,deleteButton('Apagar livro',book.title,() => deleteMaterial(book)));
+      card.append(actions);
       card.ondragstart = event => {
         if (movingBooks.has(book.id)) { event.preventDefault(); return; }
         dragged = book;
@@ -339,6 +348,70 @@ function moveBook(item) {
   });
 }
 
+function deleteButton(label,name,action) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button library-delete';
+  button.textContent = label;
+  button.setAttribute('aria-label',label+' '+name);
+  button.onclick = action;
+  return button;
+}
+
+function confirmDeletion({kind,name,description},remove) {
+  if (!canWrite()) return;
+  const accountId = session.user.id;
+  function step(final) {
+    open(final ? 'Confirmação final' : 'Apagar '+kind+'?',
+      '<p class="meta">Confirmação '+(final ? '2' : '1')+' de 2</p>'+
+      '<p><strong>'+safe(name)+'</strong></p><p>'+safe(description)+'</p>'+
+      '<form id="confirm-deletion"><div class="actions"><button class="button" type="button" data-cancel>Cancelar</button>'+
+      '<button class="button '+(final ? 'library-delete-final' : 'primary')+'" type="submit">'+
+      (final ? 'Apagar '+kind+' definitivamente' : 'Sim, continuar')+
+      '</button></div><p class="meta" role="status"></p></form>');
+    const form = $('#confirm-deletion');
+    const cancel = form.querySelector('[data-cancel]');
+    cancel.onclick = () => dialog.close();
+    cancel.focus();
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!final) { step(true); return; }
+      return runForm(event,async () => {
+        if (session?.user.id !== accountId) throw Error('Entre novamente na sua conta.');
+        await remove(accountId);
+        if (session?.user.id !== accountId) return;
+        if (form.isConnected) dialog.close();
+        render();
+        notify(kind === 'estante' ? 'Estante apagada. Os livros voltaram para os avulsos.' : 'Exclusão concluída.');
+      });
+    };
+  }
+  step(false);
+}
+
+function deleteMaterial(item) {
+  confirmDeletion({
+    kind:item.type === 'livro' ? 'livro' : 'material',
+    name:item.title,
+    description:'A exclusão é definitiva.'
+  },async accountId => {
+    const {error} = await client.from('personal_materials').delete().eq('id',item.id).eq('user_id',accountId).select('id').single();
+    if (error) throw error;
+    if (session?.user.id === accountId) items = items.filter(entry => entry.id !== item.id);
+  });
+}
+
+function deleteShelf(shelf) {
+  confirmDeletion({kind:'estante',name:shelf.name,description:'Os livros da estante voltarão para Livros avulsos.'},async accountId => {
+    const {error} = await client.from('book_shelves').delete().eq('id',shelf.id).eq('user_id',accountId).select('id').single();
+    if (error) throw error;
+    if (session?.user.id !== accountId) return;
+    shelves = shelves.filter(entry => entry.id !== shelf.id);
+    items = items.map(item => item.shelfId === shelf.id ? {...item,shelfId:null} : item);
+    if (libraryFilter === 'shelves') libraryFilter = 'all';
+  });
+}
+
 function showItem(item) {
   const editable = canWrite() && items.some(entry => entry.id === item.id);
   let body = '<p class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</p>';
@@ -382,20 +455,7 @@ function showItem(item) {
       $('#book-visibility').onclick = () => changeBookVisibility(item);
     }
     $('#edit').onclick = () => editor(item);
-    $('#remove').onclick = () => {
-      open('Excluir material?', '<p>' + safe(item.title) + '</p><form id="delete"><button class="button primary">Confirmar exclusão</button><p class="meta" role="status"></p></form>');
-      $('#delete').onsubmit = event => runForm(event, async () => {
-        if (configured) {
-          const {error} = await client.from('personal_materials').delete().eq('id', item.id).select('id').single();
-          if (error) throw error;
-        }
-        const next = items.filter(entry => entry.id !== item.id);
-        items = next;
-        dialog.close();
-        render();
-        notify('Material excluído.');
-      });
-    };
+    $('#remove').onclick = () => deleteMaterial(item);
   }
 }
 
@@ -592,7 +652,11 @@ function editor(item = {}) {
         if (session?.user.id !== accountId) throw Error('Entre novamente na sua conta.');
         const write = {id:record.id,payload:record};
         if (!item.id && !saved && item.shelfId) write.shelf_id = item.shelfId;
-        const {data,error} = await client.from('personal_materials').upsert(write).select('id,shelf_id').single();
+        const materials = client.from('personal_materials');
+        const request = item.id || saved
+          ? materials.update({payload:record}).eq('id',record.id).eq('user_id',accountId)
+          : materials.upsert(write);
+        const {data,error} = await request.select('id,shelf_id').single();
         if (error) throw error;
         if (session?.user.id !== accountId) throw Error('A conta mudou durante o salvamento.');
         const existing = items.find(entry => entry.id === record.id);
