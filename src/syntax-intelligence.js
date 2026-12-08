@@ -66,13 +66,43 @@ export function syntaxIssues(path,source) {
       language:extension.toUpperCase(),message:'Confira a sintaxe nesta posição.',
       code:extension === 'py' || extension === 'java' || family(extension) === c ? 'missing-delimiter' : undefined
     });
+    if (issues.length >= 25 || (extension !== 'java' && family(extension) !== c)) return;
+    const declaration = node.node;
+    const isJava = extension === 'java';
+    if (node.name !== (isJava ? 'VariableDeclarator' : 'InitDeclarator')) return;
+    const name = declaration.firstChild;
+    let value = declaration.lastChild;
+    if (name?.name !== (isJava ? 'Definition' : 'Identifier') || value === name || value?.from === name.from) return;
+    if (isJava && !declaration.getChild('AssignOp')) return;
+    if (!isJava && !/^\s*=\s*$/.test(source.slice(name.to,value.from))) return;
+    while (value?.name === 'ParenthesizedExpression') value = value.firstChild?.nextSibling;
+    if (value?.name !== 'Identifier' || source.slice(name.from,name.to) !== source.slice(value.from,value.to)) return;
+    const identifier = source.slice(name.from,name.to);
+    issues.push({file:path,start:value.from,length:value.to-value.from,
+      severity:isJava ? 'error' : 'warning',language:isJava ? 'Java' : 'C/C++',
+      message:'“'+identifier+'” referencia a própria variável na inicialização. Use um valor inicial ou outra variável.'});
   }});
   return issues;
 }
 export function syntaxIntelligence(action,path,source,position,files) {
   const extension = extensionOf(path);
   if (!family(extension)) return null;
-  if (action === 'diagnostics') return syntaxIssues(path,source);
+  if (action === 'diagnostics') {
+    if (extension !== 'md' || files.size < 2) return syntaxIssues(path,source);
+    const issues = [];
+    const base = 'file://'+path.split('/').map(encodeURIComponent).join('/');
+    record(path,source).tree.iterate({enter(node) {
+      if (node.name !== 'URL' || node.node.parent?.name !== 'Link' || issues.length >= 30) return;
+      const destination = source.slice(node.from,node.to).replace(/^<|>$/g,'');
+      if (!/^(?:\.\.?\/)?[^:#\s]+\.md(?:#.*)?$/i.test(destination)) return;
+      try {
+        const resolved = decodeURIComponent(new URL(destination,base).pathname);
+        if (!files.has(resolved)) issues.push({start:node.from,length:node.to-node.from,
+          severity:'warning',language:'Markdown',message:'Arquivo Markdown não encontrado no projeto.'});
+      } catch {}
+    }});
+    return issues;
+  }
   if (action === 'fix') {
     const mark = extension === 'py' ? ':' : extension === 'java' || family(extension) === c ? ';' : '';
     if (!mark) return [];

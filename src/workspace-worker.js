@@ -172,6 +172,34 @@ async function sql(source, print) {
   }
 }
 
+async function checkSql(source,entry) {
+  const SQL = await initSqlJs({wasmBinary:sqlite});
+  const db = new SQL.Database();
+  const issues = [];
+  const tokens = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|;/g;
+  let start = 0;
+  const ends = [...source.matchAll(tokens)].filter(token => token[0] === ';').map(token => token.index+1);
+  try {
+    for (const end of [...ends,source.length]) {
+      const offset = start;
+      const statement = source.slice(start,end);
+      start = end;
+      if (!statement.trim()) continue;
+      try { db.prepare('EXPLAIN '+statement).free(); }
+      catch (error) {
+        const message = error.message || String(error);
+        if (!/syntax error|incomplete input|unrecognized token/i.test(message)) continue;
+        const reported = message.match(/near "([^"]+)"/)?.[1];
+        const relative = reported ? statement.indexOf(reported) : -1;
+        const begin = relative < 0 ? offset+(statement.match(/^\s*/)?.[0].length || 0) : offset+relative;
+        issues.push({file:entry,start:begin,length:reported?.length || 1,language:'SQLite',severity:'error',message});
+        if (issues.length === 50) break;
+      }
+    }
+  } finally { db.close(); }
+  return issues;
+}
+
 self.onmessage = async ({data}) => {
   const {action,entry,input} = data;
   const files = new Map(data.files);
@@ -193,8 +221,9 @@ self.onmessage = async ({data}) => {
     return lines.shift() ?? '';
   };
   try {
-    if (action === 'check') {
-      const diagnostics = /\.(?:py|sql|md)$/i.test(entry) ? syntaxIssues(entry,files.get(entry) || '') : check(files);
+    if (action === 'analyze' || action === 'check') {
+      const diagnostics = /\.sql$/i.test(entry) ? await checkSql(files.get(entry) || '',entry) :
+        /\.(?:py|md)$/i.test(entry) ? syntaxIssues(entry,files.get(entry) || '') : check(files);
       send({type:'diagnostics',value:diagnostics});
       for (const issue of diagnostics) print(issue.language ? issue.language+': '+issue.message : display(issue));
       if (!diagnostics.length) print('Nenhum erro encontrado nesta verificação.');

@@ -47,7 +47,8 @@ async function cpp({base,entry,files,input,action}, output, artifact) {
   const report = compilerReporter('Clang',output);
   const print = text => report.write(text+'\n');
   const extraFiles = Object.fromEntries(files.map(([name,text]) => ['/workspace/'+name,text]));
-  const sources = [entry,...files.map(([name]) => name).filter(name => name !== entry && /\.(?:c|cc|cpp|cxx|C)$/.test(name))];
+  const background = action === 'analyze';
+  const sources = background ? [entry] : [entry,...files.map(([name]) => name).filter(name => name !== entry && /\.(?:c|cc|cpp|cxx|C)$/.test(name))];
   if (sources.length > 20) throw Error('A compilação aceita até 20 arquivos-fonte C/C++.');
 
   try {
@@ -55,9 +56,10 @@ async function cpp({base,entry,files,input,action}, output, artifact) {
     let linker;
     for (let index=0; index<sources.length; index++) {
       const path = sources[index];
-      const c = path.endsWith('.c');
+      const c = path.endsWith('.c') || (/\.h$/i.test(path) && !files.some(([name]) => /\.(?:cc|cpp|cxx|C)$/i.test(name) && !name.endsWith('.c')));
       const virtualName = c ? 'entry.c' : 'entry.cpp';
-      const flags = [c ? '-std=c17' : '-std=c++20','-I/workspace','-Wall','-Wextra'];
+      const flags = [c ? '--driver-mode=gcc' : '--driver-mode=g++',c ? '-std=c17' : '-std=c++20',
+        '-I/workspace','-Wall','-Wextra','-Wuninitialized','-Winit-self'];
       const invocation = await getCompilerInvocation(virtualName,'',flags);
       const compiler = await Clang({thisProgram:c ? 'clang' : 'clang++',print,printErr:print});
       setUpSysroot(compiler,sysroot,extraFiles);
@@ -65,6 +67,7 @@ async function cpp({base,entry,files,input,action}, output, artifact) {
       const args = invocation.compilerArgs.map(arg => arg === virtualName ? '/workspace/'+path :
         arg === invocation.compilerArtifact ? object : arg);
       if (compiler.callMain(args) !== 0) throw Error('Falha na compilação.');
+      if (background) return;
       artifacts.push([object,compiler.FS.readFile(object,{encoding:'binary'})]);
       if (!linker || (!c && !linker.cpp)) linker = {...invocation,cpp:!c,primary:object};
     }
@@ -80,7 +83,7 @@ async function cpp({base,entry,files,input,action}, output, artifact) {
       output('Compilação concluída. O WebAssembly está disponível para download.\n');
       return;
     }
-    if (action === 'check') { output('Verificação concluída.\n'); return; }
+    if (action === 'check' || action === 'analyze') { output('Verificação concluída.\n'); return; }
     const decoder = new TextDecoder();
     const stdout = new ConsoleStdout(data => output(decoder.decode(data,{stream:true})));
     const errDecoder = new TextDecoder();
@@ -160,7 +163,7 @@ async function java({base,entry,files,input,action}, output, artifact) {
       output('Compilação Java concluída.\n');
       return;
     }
-    if (action === 'check') { output('Verificação concluída.\n'); return; }
+    if (action === 'check' || action === 'analyze') { output('Verificação concluída.\n'); return; }
     const execution = request({type:'run',id:2,mode:1,what:main,classpath:['/files'],args:[]});
     if (input) sendJvm({type:'stdin',data:new TextEncoder().encode(input+'\n')});
     sendJvm({type:'stdin',data:null});

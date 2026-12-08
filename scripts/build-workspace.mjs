@@ -25,6 +25,11 @@ await build({
 });
 
 const nativeRoot = 'public/editor-assets/native';
+const ruffRoot = 'public/editor-assets/ruff';
+await mkdir(ruffRoot,{recursive:true});
+for (const name of ['ruff_wasm.js','ruff_wasm_bg.wasm','LICENSE']) {
+  await copyFile('node_modules/@astral-sh/ruff-wasm-web/'+name,ruffRoot+'/'+name);
+}
 const editorLibraries = {...libraries};
 for (const name of await readdir(libraryDir)) {
   if (/^lib\.(?:dom|webworker|scripthost)[\w.]*\.d\.ts$/.test(name)) {

@@ -37,6 +37,35 @@ const json = jsonService({schemaRequestService(uri) {
   const value = url.protocol === 'file:' && !url.host ? read(decodeURIComponent(url.pathname)) : undefined;
   return value === undefined ? Promise.reject(Error('Schema fora do projeto')) : Promise.resolve(value);
 }});
+const ruffUrl = '/editor-assets/ruff/ruff_wasm.js';
+let ruffWorkspace;
+function ruff() {
+  ruffWorkspace ??= import(ruffUrl).then(async module => {
+    await module.default();
+    return new module.Workspace({lint:{select:['E4','E7','E9','F','I','B','UP']}},module.PositionEncoding.Utf16);
+  }).catch(error => { ruffWorkspace = undefined; throw error; });
+  return ruffWorkspace;
+}
+async function python(action,path,source,position,extra) {
+  if (!['diagnostics','fix','format'].includes(action)) return syntaxIntelligence(action,path,source,position,files);
+  try {
+    const workspace = await ruff();
+    if (action === 'format') return workspace.format(source);
+    const document = TextDocument.create(uriOf(path),'python',version,source);
+    const offset = ({row,column}) => document.offsetAt({line:row-1,character:column-1});
+    const issues = workspace.check(source).slice(0,70);
+    if (action === 'diagnostics') return issues.map(issue => ({
+      start:offset(issue.start_location),length:offset(issue.end_location)-offset(issue.start_location),
+      severity:!issue.code || /^F(?:63|7|8)/.test(issue.code) ? 'error' : 'warning',
+      message:issue.message,language:'Ruff',code:issue.fix ? issue.code : issue.code === null ? 'missing-delimiter' : undefined
+    }));
+    const fix = issues.find(issue => offset(issue.start_location) === position && issue.code === extra.code)?.fix;
+    if (fix) return [{title:fix.message || 'Aplicar correção do Ruff',edits:fix.edits.map(edit => ({
+      from:offset(edit.location),to:offset(edit.end_location),insert:edit.content ?? ''
+    }))}];
+  } catch {}
+  return syntaxIntelligence(action,path,source,position,files);
+}
 const pathOf = uri => decodeURIComponent(new URL(uri).pathname).slice(1);
 const uriOf = path => 'file://'+path.split('/').map(encodeURIComponent).join('/');
 const setFile = (path,source) => {
@@ -115,7 +144,31 @@ async function web(action,path,source,position,extension,extra) {
   const location = doc.positionAt(position);
   const range = value => ({from:doc.offsetAt(value.start),to:doc.offsetAt(value.end)});
   if (action === 'diagnostics') {
-    const issues = service === markup ? [] : await service.doValidation(doc,tree);
+    if (service === markup) {
+      const issues = [];
+      function embedded(node) {
+        if (node.endTagStart != null && node.startTagEnd != null) {
+          const body = source.slice(node.startTagEnd,node.endTagStart);
+          if (node.tag === 'style') {
+            const stylesheet = TextDocument.create(doc.uri+'.css','css',version,body);
+            for (const issue of css.doValidation(stylesheet,css.parseStylesheet(stylesheet))) {
+              const start = stylesheet.offsetAt(issue.range.start);
+              issues.push({start:node.startTagEnd+start,length:stylesheet.offsetAt(issue.range.end)-start,
+                message:issue.message,language:'CSS',severity:issue.severity > 1 ? 'warning' : 'error'});
+            }
+          }
+          if (node.tag === 'script' && ['', 'module','text/javascript','application/javascript'].includes(node.attributes?.type?.replace(/['"]/g,'') || '')) {
+            const script = ts.createSourceFile('inline.js',body,ts.ScriptTarget.Latest,true);
+            for (const issue of script.parseDiagnostics) issues.push({start:node.startTagEnd+(issue.start || 0),
+              length:issue.length || 1,message:ts.flattenDiagnosticMessageText(issue.messageText,'\n'),language:'JavaScript',severity:'error'});
+          }
+        }
+        if (issues.length < 70) node.children.forEach(embedded);
+      }
+      tree.roots.forEach(embedded);
+      return issues.slice(0,70);
+    }
+    const issues = await service.doValidation(doc,tree);
     return issues.slice(0,70).map(issue => ({start:doc.offsetAt(issue.range.start),
       length:doc.offsetAt(issue.range.end)-doc.offsetAt(issue.range.start),message:issue.message,
       severity:issue.severity > 1 ? 'warning' : 'error',language:extension.toUpperCase(),code:issue.code}));
@@ -171,7 +224,8 @@ self.onmessage = async ({data:{id,action,path,source,position,extra,project}}) =
     setFile(filename,source);
     if (action === 'sync') { self.postMessage({id,value:null}); return; }
     const extension = path.split('.').at(-1).toLowerCase();
-    const value = jsFile.test(filename) ? typescript(action,filename,position,extra) :
+    const value = jsFile.test(filename) ? typescript(action,filename,position,extra) : extension === 'py'
+      ? await python(action,filename,source,position,extra) :
       ['html','htm','css','json','jsonc'].includes(extension) ? await web(action,filename,source,position,extension,extra) :
         syntaxIntelligence(action,filename,source,position,files);
     self.postMessage({id,value});

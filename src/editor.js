@@ -330,6 +330,16 @@ export function createEditor(parent, callbacks) {
     },
     wrap() { wrap = !wrap; view.dispatch({effects:wrapping.reconfigure(wrap ? EditorView.lineWrapping : [])}); return wrap; },
     async format() {
+      if (extension === 'py') {
+        const version = documentVersion;
+        const source = view.state.doc.toString();
+        const value = await intelligence('format');
+        if (version !== documentVersion) throw Error('O arquivo mudou durante a formatação. Tente novamente.');
+        if (typeof value === 'string') {
+          if (value !== source) applyEdits([{from:0,to:source.length,insert:value}]);
+          return 'Arquivo formatado com Ruff';
+        }
+      }
       const parser = modes[extension]?.[2];
       if (!parser) {
         const changes = indentRange(view.state,0,view.state.doc.length);

@@ -1,6 +1,6 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
 import { openLiveFile, readWorkspaceFile, readWorkspaceFiles } from './code-live.js';
-import { mountTerminal } from './workspace-terminal.js';
+import { createCompilerDiagnostics, mountTerminal } from './workspace-terminal.js';
 import { createLanguageTools } from './code-language-tools.js';
 import { icon, iconNode } from './icons.js';
 import { fileGlyph, folderGlyph } from './explorer-icons.js';
@@ -81,8 +81,10 @@ export function mountCode(root,client,userId,addToBook) {
               <button class="explorer-action" id="explorer-upload" type="button" aria-label="Enviar arquivos do computador" title="Enviar arquivos">${icon('upload')}</button>
             </div>
           </div>
-          <p id="active-folder" class="meta"></p>
-          <div id="file-list" class="file-explorer" aria-label="Arquivos do projeto" tabindex="0"></div>
+          <div id="explorer-drop-area">
+            <p id="active-folder" class="meta code-project-root" title="Solte aqui para mover para a raiz"></p>
+            <div id="file-list" class="file-explorer" aria-label="Arquivos do projeto" tabindex="0"></div>
+          </div>
           <input id="explorer-upload-input" type="file" multiple hidden>
           <details class="study-details" id="repo-tools"><summary>Importar do GitHub</summary><form id="repo-import">${repoField({mode:'read',empty:'Escolha de onde importar o arquivo.'})}<label>Caminho<input name="path" required maxlength="300" placeholder="src/index.js"></label><label>Branch, tag ou commit<input name="ref" maxlength="120" placeholder="Padrão do repositório"></label><button class="button" type="submit">Importar arquivo</button></form></details>
           <details class="study-details" id="room-repo" hidden><summary>Vincular GitHub</summary><form id="repo-link-form">${repoField({mode:'write',empty:'Sem repositório vinculado.'})}<button class="button" type="submit">Salvar vínculo</button></form></details>
@@ -243,6 +245,17 @@ export function mountCode(root,client,userId,addToBook) {
   let sequence = 0;
   let filesRequest = 0;
   const report = error => { if (!disposed) status.textContent = error.message || 'A operação falhou.'; };
+  const compiler = createCompilerDiagnostics(root,
+    job => readWorkspaceFiles(client,job.roomId,{id:job.fileId,content:job.source}),
+    (job,files,issues) => {
+      if (room?.id === job.roomId && current?.id === job.fileId && current.name === job.entry &&
+        live?.value() === job.source && files.get(job.entry) === job.source) {
+        editor.setWorkspaceProblems(issues.filter(issue => issue.file === job.entry));
+      }
+    });
+  function scheduleCompiler() {
+    if (room && current && live) compiler.schedule({roomId:room.id,fileId:current.id,entry:current.name,source:live.value()});
+  }
   const workspace = find('.code-workspace');
   const sidebar = find('#code-explorer');
   const explorerButton = find('#code-explorer-toggle');
@@ -330,9 +343,12 @@ export function mountCode(root,client,userId,addToBook) {
   }
 
   const tree = find('#file-list');
+  const dropArea = find('#explorer-drop-area');
+  const projectRoot = find('#active-folder');
   const menu = find('#explorer-menu');
   const uploadInput = find('#explorer-upload-input');
-  let menuAnchor, uploadTarget, draft, dropTarget, activeUpload;
+  let menuAnchor, uploadTarget, draft, dropTarget, activeUpload, draggedFile, expandDrop;
+  const movingFiles = new Set();
 
   function closeMenu(restoreFocus = false) {
     if (menu.hidden) return;
@@ -346,6 +362,7 @@ export function mountCode(root,client,userId,addToBook) {
     closeMenu();
     const items = fileId ? [
       ['pencil','Renomear',() => openRename(path,fileId)],
+      ['folder-open','Mover para…',() => chooseMove(fileId,path)],
       ['copy','Copiar caminho',() => copyPath(path)],
       ['download','Baixar arquivo',() => downloadEntry(fileId)],
       ['trash-2','Excluir',() => openDelete(path,fileId)]
@@ -462,24 +479,89 @@ export function mountCode(root,client,userId,addToBook) {
   }
 
   function clearDrop() {
+    clearTimeout(expandDrop);
     dropTarget?.classList.remove('explorer-drop-target');
     dropTarget = undefined;
   }
-  tree.ondragover = event => {
-    if (!event.dataTransfer.types.includes('Files')) return;
+  function endFileDrag() {
+    draggedFile?.row.classList.remove('explorer-dragging');
+    draggedFile = undefined;
+    dropArea.classList.remove('explorer-moving');
+    clearDrop();
+  }
+  const parentOf = path => path.slice(0,Math.max(0,path.lastIndexOf('/')));
+  function dropLocation(event) {
+    const folder = event.target.closest('.code-folder');
+    return {parent:folder?.dataset.path || '',target:folder?.firstElementChild || projectRoot,folder};
+  }
+  dropArea.ondragover = event => {
+    const internal = draggedFile?.roomId === room?.id && Boolean(draggedFile);
+    if (!internal && !event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    const target = event.target.closest('.code-folder')?.querySelector(':scope > summary') || tree;
-    if (target !== dropTarget) { clearDrop(); dropTarget = target; target.classList.add('explorer-drop-target'); }
+    const {parent,target,folder} = dropLocation(event);
+    if (internal && parent === parentOf(draggedFile.path)) {
+      event.dataTransfer.dropEffect = 'none';
+      clearDrop();
+      return;
+    }
+    event.dataTransfer.dropEffect = internal ? 'move' : 'copy';
+    if (target === dropTarget) return;
+    clearDrop();
+    dropTarget = target;
+    target.classList.add('explorer-drop-target');
+    if (internal && folder && !folder.open) expandDrop = setTimeout(() => {
+      if (dropTarget === target && folder.isConnected) folder.open = true;
+    },600);
   };
-  tree.ondragleave = event => { if (!tree.contains(event.relatedTarget)) clearDrop(); };
-  tree.ondrop = event => {
+  dropArea.ondragleave = event => {
+    if (!(event.relatedTarget instanceof Node) || !dropArea.contains(event.relatedTarget)) clearDrop();
+  };
+  dropArea.ondrop = event => {
+    const {parent} = dropLocation(event);
+    if (draggedFile) {
+      event.preventDefault();
+      const file = draggedFile;
+      endFileDrag();
+      void moveFile(file,parent).catch(report);
+      return;
+    }
     if (!event.dataTransfer.types.includes('Files')) return;
     event.preventDefault();
-    const parent = event.target.closest('.code-folder')?.dataset.path || '';
     clearDrop();
     if (room) void importLocalFiles([...event.dataTransfer.files],{roomId:room.id,parent}).catch(report);
   };
+
+  async function moveFile(file,parent) {
+    if (disposed || room?.id !== file.roomId || parentOf(file.path) === parent || movingFiles.has(file.id)) return;
+    movingFiles.add(file.id);
+    try {
+      const destination = checked(await client.rpc('move_code_file',{
+        target_room:file.roomId,target_file:file.id,source_path:file.path,destination_folder:parent
+      }));
+      if (disposed || room?.id !== file.roomId) return;
+      const opened = openFolders.get(file.roomId);
+      for (let path = parent; path; path = parentOf(path)) opened?.add(path);
+      status.textContent = 'Arquivo movido para '+(parent || 'a raiz do projeto')+'.';
+      try { await fileList(file.roomId); }
+      catch { if (room?.id === file.roomId) status.textContent = 'Arquivo movido. Atualizando o Explorador…'; return; }
+      if (!disposed && room?.id === file.roomId) {
+        [...tree.querySelectorAll('.code-file-row')].find(row => row.dataset.path === destination)?.querySelector('.code-file')?.focus();
+      }
+    } finally { movingFiles.delete(file.id); }
+  }
+
+  function chooseMove(id,path) {
+    const roomId = room.id;
+    const folders = new Set(['']);
+    for (const name of [...savedFolders.map(folder => folder.name+'/'),...files.map(file => file.name)]) {
+      for (let folder = parentOf(name); folder; folder = parentOf(folder)) folders.add(folder);
+    }
+    const destinations = [...folders].filter(folder => folder !== parentOf(path)).sort((a,b) => a.localeCompare(b,'pt-BR'));
+    if (!destinations.length) { status.textContent = 'Crie uma pasta para mover este arquivo.'; return; }
+    chooseAction('Mover '+path.split('/').at(-1)+' para…',destinations.map(folder => ({
+      title:folder || 'Raiz do projeto',run:() => void moveFile({id,path,roomId},folder).catch(report)
+    })));
+  }
 
   function entryName(value) {
     const name = value.trim();
@@ -729,6 +811,17 @@ export function mountCode(root,client,userId,addToBook) {
       if (current?.id === file.id) button.setAttribute('aria-current','true');
       const row = dom('div','code-file-row');
       row.dataset.path = file.name;
+      button.draggable = true;
+      button.ondragstart = event => {
+        if (!room || movingFiles.has(file.id)) { event.preventDefault(); return; }
+        closeMenu();
+        draggedFile = {id:file.id,path:file.name,roomId:room.id,row};
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain',file.name);
+        dropArea.classList.add('explorer-moving');
+        requestAnimationFrame(() => { if (draggedFile?.row === row) row.classList.add('explorer-dragging'); });
+      };
+      button.ondragend = endFileDrag;
       row.append(button,entryActions(row,file.name,file.id),deleteEntryButton(file.name,file.id));
       folder.append(row);
     }
@@ -777,6 +870,7 @@ export function mountCode(root,client,userId,addToBook) {
     if (live && (projectKey() !== previousProject || Date.now()-lastAnalysisRefresh >= 45000)) {
       lastAnalysisRefresh = Date.now();
       editor.refreshIntelligence();
+      if (projectKey() !== previousProject) scheduleCompiler();
     }
     explorer();
   }
@@ -787,7 +881,10 @@ export function mountCode(root,client,userId,addToBook) {
     if (size > 100000 && size >= utf8.encode(live.value()).length) {
       editor.set(live.value());
       report(Error('O arquivo atingiu o limite de 100 KB.'));
-    } else live.edit(value,options);
+    } else {
+      live.edit(value,options);
+      scheduleCompiler();
+    }
   }
 
   function showFilePath(path) {
@@ -811,6 +908,7 @@ export function mountCode(root,client,userId,addToBook) {
 
   function resetOpenFile(discard = false) {
     sequence++;
+    compiler.reset();
     live?.close({discard});
     live = undefined;
     current = undefined;
@@ -863,7 +961,7 @@ export function mountCode(root,client,userId,addToBook) {
     const isOpen = () => !disposed && request === sequence;
     const connection = await openLiveFile(client,file,userId,{
       getSelection:() => isOpen() ? editor.selection() : null,
-      onRemote:(value,caret) => { if (isOpen()) editor.set(value,caret); },
+      onRemote:(value,caret) => { if (isOpen()) { editor.set(value,caret); scheduleCompiler(); } },
       onHistory:(canUndo,canRedo) => { if (isOpen()) showHistory(canUndo,canRedo); },
       onStatus:message => { if (isOpen()) status.textContent = message; }
     });
@@ -871,6 +969,7 @@ export function mountCode(root,client,userId,addToBook) {
     live = connection;
     current = file;
     find('#code-language').textContent = editor.load(file.name,connection.value());
+    scheduleCompiler();
     find('#code-position').textContent = 'Ln 1, Col 1';
     find('#code-publish').hidden = room.owner_id !== userId || !room.repo;
     showFilePath(file.name);
@@ -889,7 +988,7 @@ export function mountCode(root,client,userId,addToBook) {
     intelligence.close();
     closeMenu();
     cancelEntry(false);
-    clearDrop();
+    endFileDrag();
     terminalButton.disabled = false;
     status.textContent = '';
     find('#code-title').textContent = item.title;
@@ -897,7 +996,7 @@ export function mountCode(root,client,userId,addToBook) {
     find('#editor-tools').hidden = true;
     find('#code-empty').hidden = false;
     find('#room-tools').hidden = false;
-    find('#active-folder').textContent = item.title;
+    projectRoot.textContent = 'Raiz · '+item.title;
     find('#invite-tools').hidden = item.owner_id !== userId;
     find('#invite-search').value = '';
     find('#invite-list').replaceChildren();
@@ -1307,5 +1406,5 @@ export function mountCode(root,client,userId,addToBook) {
 
   roomList().catch(report);
   void cleanup(true).catch(() => {});
-  return () => { disposed = true; document.removeEventListener('pointerdown',outsideMenu); clearInterval(watch); terminal.close(); intelligence.close(); live?.close(); clearPreview(); editor?.destroy(); };
+  return () => { disposed = true; document.removeEventListener('pointerdown',outsideMenu); clearInterval(watch); terminal.close(); compiler.close(); intelligence.close(); live?.close(); clearPreview(); editor?.destroy(); };
 }

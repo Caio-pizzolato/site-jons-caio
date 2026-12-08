@@ -58,6 +58,48 @@ function sandbox(root, task, onMessage, native) {
   };
 }
 
+export function createCompilerDiagnostics(root,snapshot,receive) {
+  let timer, active, waiting, closed = false;
+  function finish(job) {
+    if (job !== active) return;
+    clearTimeout(job.timeout);
+    job.dispose?.();
+    active = undefined;
+    if (waiting && !closed) beginSoon();
+  }
+  function beginSoon() {
+    clearTimeout(timer);
+    timer = setTimeout(run,2100);
+  }
+  async function run() {
+    if (active || !waiting || closed) return;
+    const job = waiting;
+    waiting = undefined;
+    active = job;
+    job.timeout = setTimeout(() => finish(job),90000);
+    try {
+      const native = !/\.sql$/i.test(job.entry);
+      const [files,source] = await Promise.all([snapshot(job),fetchWorker(native)]);
+      if (active !== job) return;
+      if (!files.has(job.entry)) { finish(job); return; }
+      job.dispose = sandbox(root,{source,task:{action:'analyze',base:nativeBase,entry:job.entry,files:[...files],input:''}},message => {
+        if (active !== job) return;
+        if (message.type === 'diagnostics' && Array.isArray(message.value)) receive(job,files,message.value);
+        if (message.type === 'done') finish(job);
+      },native);
+    } catch { finish(job); }
+  }
+  return {
+    schedule(job) {
+      if (closed || !/\.(?:java|c|cc|cpp|cxx|C|h|hpp|sql)$/.test(job.entry)) return;
+      waiting = job;
+      beginSoon();
+    },
+    reset() { waiting = undefined; clearTimeout(timer); if (active) finish(active); },
+    close() { closed = true; this.reset(); }
+  };
+}
+
 function parseCommand(text) {
   const match = text.trim().match(/^(\S+)(?:\s+([\s\S]*))?$/);
   if (!match) return [];
