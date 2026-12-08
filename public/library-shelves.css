@@ -1,0 +1,6 @@
+.library-shelves{margin:0 0 24px;padding:14px 16px;background:var(--surface);border:1px solid var(--border);border-radius:12px}
+.library-shelves .section-heading{margin-bottom:10px}
+.shelf-options{display:flex;flex-wrap:wrap;gap:8px}
+.shelf-option{overflow-wrap:anywhere}
+.shelf-option[aria-pressed=true]{background:#eee;color:#151515;border-color:#eee}
+.shelf-heading{margin-bottom:10px}
