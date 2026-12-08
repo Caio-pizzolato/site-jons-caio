@@ -3,6 +3,16 @@
   inherits:true;
   initial-value:0deg;
 }
+.studio-brand-mark{
+  position:relative;isolation:isolate;display:block;flex:none;width:min(100%,188px);aspect-ratio:5.04;
+  overflow:hidden;
+}
+.studio-brand-mark img{
+  display:block;position:absolute;width:111%;max-width:none;height:auto;left:50%;top:50%;transform:translate(-50%,-50%);
+}
+.studio-hero-brand{width:min(77%,300px);margin:0 0 14px}
+.sidebar .brand{min-width:0;width:100%}
+@media(max-width:740px){.sidebar .studio-brand-mark{width:min(100%,158px)}}
 .studio-orbit-scene{
   position:absolute;inset:0;display:grid;place-items:center end;padding-inline-end:clamp(14px,5vw,84px);pointer-events:none;
   color:#bed6fa;mask-image:linear-gradient(90deg,transparent 33%,#000 71%);
@@ -42,6 +52,17 @@
   .focus-dial{min-width:86px}
 }
 @media (prefers-reduced-motion:no-preference) {
+  .studio-brand-mark{
+    animation:studio-brand-breathe 7s ease-in-out infinite;
+  }
+  .studio-brand-mark::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(112deg,transparent 36%,#d4e8ff99 47%,#fff 50%,#d4e8ff99 53%,transparent 64%) no-repeat 145% 50% / 220% 100%;
+    mask:url('/molezapura.png') center / 111% auto no-repeat;
+    mix-blend-mode:screen;animation:studio-brand-sheen 6.4s ease-in-out infinite;
+  }
+  .studio-hero-brand::after{animation-delay:-1.4s}
+  .brand:is(:hover,:focus-visible) .studio-brand-mark::after{animation-duration:2.1s}
   #view > :is(.hero,.page-heading,.tools-heading,.ufop-page,.chat-room,.code-workspace,.code-workspace-bar,.study-profile-hero,.arena),
   .book-editor-screen,.book-chapter-editor:not([hidden]),.book-reading-page:not([hidden]),.focus-planner:not([hidden]) {
     animation:studio-arrive .32s cubic-bezier(.2,.72,.25,1) both;
@@ -161,4 +182,13 @@
   @keyframes studio-drop-zone{50%{box-shadow:inset 0 0 39px #c5dfff43,0 0 18px #aacbff27}}
   @keyframes studio-drop-ripple{from{scale:1;opacity:.84}to{scale:1.075;opacity:0}}
   @keyframes studio-chat-light{to{background-position:100% 50%}}
+  @keyframes studio-brand-breathe{
+    0%,100%{translate:0 0;filter:drop-shadow(0 0 2px #c7dfff19)}
+    50%{translate:0 -2px;filter:drop-shadow(0 0 6px #c7dfff66)}
+  }
+  @keyframes studio-brand-sheen{
+    0%,15%{background-position:145% 50%;opacity:0}
+    24%,54%{opacity:.9}
+    65%,100%{background-position:-45% 50%;opacity:0}
+  }
 }

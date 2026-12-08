@@ -38,6 +38,7 @@ let checkingFlight = false;
 let activeBookEditor, studyClock, clockOwner;
 
 const notify = message => { $('#status').textContent = message; };
+const heroBrand = '<span class="studio-brand-mark studio-hero-brand"><img src="/molezapura.png" width="2172" height="724" alt="MolezaPura"></span>';
 const allItems = () => [...items, ...examples];
 const canWrite = () => Boolean(session && profile && synced);
 const profileRoute = () => location.hash.match(/^#perfil\/([a-f0-9-]{36})$/i)?.[1]?.toLowerCase();
@@ -101,6 +102,7 @@ function render() {
   if (!canWrite()) {
     view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Estúdio Pessoal</h1><p>' + (loading ? 'Carregando sua conta…' : configured ? 'Entre para acessar seu espaço privado de estudos.' : 'O banco de dados ainda precisa ser conectado para abrir os cadastros.') + '</p>' + (loading || !configured ? '' : '<button class="button primary" id="start-account">' + (session ? 'Continuar para meu perfil' : 'Entrar ou criar conta') + '</button>') + '</div></section>';
     const button = $('#start-account');
+    view.querySelector('.hero-copy').insertAdjacentHTML('afterbegin',heroBrand);
     if (button) button.onclick = () => account();
     return;
   }
@@ -162,6 +164,7 @@ function render() {
     scene.setAttribute('aria-hidden','true');
     scene.innerHTML = '<div class="studio-orbit-system"><i></i><i></i><i></i><b></b></div>';
     view.querySelector('.hero').prepend(scene);
+    view.querySelector('.hero-copy').insertAdjacentHTML('afterbegin',heroBrand);
     showCards($('#cards'),books.slice(0,3));
     return;
   }
