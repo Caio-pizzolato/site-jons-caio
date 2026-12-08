@@ -141,3 +141,17 @@ dialog.book-reading-dialog { background:#101112;color:var(--ink);color-scheme:da
   .book-reading-scroll{padding:16px 16px 30px}
   .book-reading-paper .book-chapter{padding:26px 0 34px}
 }
+.book-reading-paper{font-size:clamp(1.02rem,1.36vw,1.24rem);line-height:1.64}
+.book-reading-front h2,.book-reading-paper .book-chapter h2{font-size:clamp(1.65rem,3.4vw,2.65rem);font-weight:600;letter-spacing:-.026em}
+.book-reading-link{font:400 .92rem/1.45 system-ui,sans-serif}
+.book-block :is(h4,.meta,.button),.book-code-heading,.book-deck .button{font-family:system-ui,sans-serif}
+.book-block h4{color:#dededb;font-size:.91rem;line-height:1.45;font-weight:600;letter-spacing:0;overflow-wrap:anywhere}
+.book-block .button{font-size:.78rem;min-height:30px;padding:4px 8px;color:#d0d1d0;border-color:transparent;background:transparent}
+.book-block .button:hover{color:#fff;background:#ffffff0b}
+.book-code-heading{display:flex;align-items:center;flex-wrap:wrap;gap:5px 9px;margin-bottom:6px}
+.book-code-heading :is(h4,.meta){margin:0}
+.book-code-heading .button{margin-left:auto}
+.book-code-empty{color:var(--muted);margin:0}
+.book-reading-paper pre.book-code{margin:0;border:0;background:#202123;border-radius:7px;font-size:.76em}
+.book-block-attachment{padding:9px 0;border-block-start:1px solid #ffffff12}
+.book-block-attachment .button{padding-inline:0;text-decoration:underline;text-underline-offset:3px}

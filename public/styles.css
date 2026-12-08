@@ -369,7 +369,7 @@ body.workspace-full{height:100dvh;overflow:hidden;grid-template-columns:210px mi
 .book-chapter-editor .actions,.book-block-editor .actions{flex-wrap:wrap}
 .book-code,.book-code-input{font-family:ui-monospace,Consolas,monospace}
 .book-code{overflow:auto;max-height:28rem;padding:14px;border-radius:8px;background:#181825;color:#e5def2;white-space:pre;tab-size:2}
-.book-block,.book-deck{padding:12px;margin-block:10px;border:1px solid currentColor;border-radius:8px}
+.book-block,.book-deck{margin-block:1.15em;padding:0;border:0}
 .book-block h4,.book-slide h4{margin:0 0 8px}
 .book-block p,.book-slide p{overflow-wrap:anywhere}
 .book-slide{display:grid;align-content:center;min-height:12rem;padding:16px;background:#242039;color:#f2eaff;border-radius:8px}

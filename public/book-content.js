@@ -425,18 +425,19 @@ function renderBlock(block, key) {
     if (block.body) figure.append(dom('figcaption','',block.body));
     return figure;
   }
-  section.append(dom('h4','',block.title || types[block.type]));
+  section.classList.add('book-block-'+block.type);
+  const heading = dom('h4','',block.title || types[block.type]);
+  section.append(heading);
   if (block.type === 'code') {
-    if (block.language || block.source) section.append(dom('p','meta',[block.language,block.source].filter(Boolean).join(' · ')));
-    const pre = dom('pre','book-code');
-    const code = dom('code');
-    for (const line of block.body.split('\n')) {
-      const displayLine = dom('span','book-code-line',line);
-      code.append(displayLine,'\n');
+    const header = dom('header','book-code-heading');
+    header.append(heading);
+    section.append(header);
+    if (block.language || block.source) header.append(dom('span','meta',[block.language,block.source].filter(Boolean).join(' · ')));
+    if (!block.body.trim()) {
+      section.append(dom('p','meta book-code-empty','Sem código neste bloco.'));
+      return section;
     }
-    pre.append(code);
-    section.append(pre);
-    if (navigator.clipboard) section.append(labelButton('Copiar código',async event => {
+    if (navigator.clipboard) header.append(labelButton('Copiar',async event => {
       const button = event.currentTarget;
       try {
         await navigator.clipboard.writeText(block.body);
@@ -445,6 +446,14 @@ function renderBlock(block, key) {
         button.textContent = 'Não foi possível copiar';
       }
     }));
+    const pre = dom('pre','book-code');
+    const code = dom('code');
+    block.body.split('\n').forEach((line,index) => {
+      if (index) code.append('\n');
+      code.append(dom('span','book-code-line',line));
+    });
+    pre.append(code);
+    section.append(pre);
   } else if (block.type === 'attachment') {
     if (block.body) section.append(dom('p','reading',block.body));
     if (typeof block.data !== 'string') return section;
