@@ -429,7 +429,12 @@ function renderBlock(block, key) {
   if (block.type === 'code') {
     if (block.language || block.source) section.append(dom('p','meta',[block.language,block.source].filter(Boolean).join(' · ')));
     const pre = dom('pre','book-code');
-    pre.append(dom('code','',block.body));
+    const code = dom('code');
+    for (const line of block.body.split('\n')) {
+      const displayLine = dom('span','book-code-line',line);
+      code.append(displayLine,'\n');
+    }
+    pre.append(code);
     section.append(pre);
     if (navigator.clipboard) section.append(labelButton('Copiar código',async event => {
       const button = event.currentTarget;

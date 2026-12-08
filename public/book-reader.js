@@ -25,19 +25,46 @@ export function mountBookReader(dialog, root, book, progressKey) {
   if (introduction) cover.append(dom('p','reading',introduction));
   page.append(cover);
   const scroll = dom('div','book-reading-scroll');
-  const jump = target => {
-    scroll.scrollTo({top:scroll.scrollTop + target.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 14});
-    target.focus({preventScroll:true});
+  const navigation = [];
+  const markActive = active => {
+    for (const {section,button} of navigation) {
+      if (section === active) button.setAttribute('aria-current','location');
+      else button.removeAttribute('aria-current');
+    }
   };
-  cover.tabIndex = -1;
-  index.append(labelButton('Capa',() => jump(cover),'book-reading-link'));
+  const addLink = (title,section) => {
+    section.tabIndex = -1;
+    const button = labelButton(title,() => {
+      const top = scroll.scrollTop + section.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 26;
+      scroll.scrollTo({top});
+      markActive(section);
+      section.focus({preventScroll:true});
+    },'book-reading-link');
+    navigation.push({section,button});
+    index.append(button);
+  };
+  addLink(introduction ? 'Introdução' : 'Capa',cover);
   const chapters = Array.isArray(book.chapters) ? book.chapters : [];
   renderBookChapters(page,chapters,progressKey,true);
   const sections = [...page.querySelectorAll(':scope > .book-chapter')];
   sections.forEach((section,i) => {
-    section.tabIndex = -1;
-    index.append(labelButton((i+1)+'. '+chapters[i].title,() => jump(section),'book-reading-link'));
+    const chapter = 'Capítulo '+(i+1);
+    section.prepend(dom('p','book-reading-kicker',chapter));
+    addLink(chapter + ' — ' + chapters[i].title,section);
   });
+  markActive(cover);
+  scroll.addEventListener('scroll',() => {
+    const boundary = scroll.getBoundingClientRect().top + 64;
+    let active = cover;
+    for (const {section} of navigation) {
+      if (section.getBoundingClientRect().top > boundary) break;
+      active = section;
+    }
+    if (scroll.scrollTop > 0 && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 2) {
+      active = navigation.at(-1).section;
+    }
+    markActive(active);
+  },{passive:true});
   if (!chapters.length) page.append(dom('p','book-reading-empty','Este livro ainda não tem capítulos.'));
   scroll.append(page);
   layout.append(index,scroll);
