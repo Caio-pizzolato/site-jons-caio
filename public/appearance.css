@@ -107,3 +107,6 @@ dialog.book-reading-dialog { background:#101112;color:var(--ink);color-scheme:da
   .book-reader-toolbar { grid-row:2;grid-column:1/-1; }
   .book-reading-dialog .dialog-header>.close { grid-row:1;grid-column:2; }
 }
+.book-reading-dialog .dialog-header>.book-reader-exit{flex:none;white-space:nowrap;background:#f2f2ef;color:#141516;border-color:#f2f2ef}
+.book-reading-dialog .dialog-header>.book-reader-exit:hover{background:#fff;color:#101112}
+@media(max-width:640px){.book-reading-dialog .dialog-header>.book-reader-exit{grid-row:1;grid-column:2}}

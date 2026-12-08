@@ -5,6 +5,10 @@ import { renderBookChapters } from './book-content.js';
 export function mountBookReader(dialog, root, book, progressKey) {
   dialog.classList.add('book-reading-dialog');
   const header = root.querySelector(':scope > .dialog-header');
+  const exit = header.querySelector('button.close, button.book-reader-exit');
+  exit.classList.add('book-reader-exit');
+  exit.textContent = 'Sair da leitura';
+  exit.setAttribute('aria-label','Sair da leitura');
   const toolbar = dom('div','book-reader-toolbar');
   for (const control of root.querySelectorAll(':scope > .actions, :scope > #copy-public-book, :scope > #back-to-profile')) {
     toolbar.append(control);
@@ -45,7 +49,7 @@ export function openSharedBook(book) {
   dialog.setAttribute('aria-label',book.title);
   const content = dom('div','book-reading-content');
   const top = dom('header','dialog-header');
-  const close = labelButton('Fechar leitor',() => dialog.close());
+  const close = labelButton('Sair da leitura',() => dialog.close(),'button book-reader-exit');
   top.append(dom('h2','',book.title),close);
   content.append(top);
   dialog.append(content);
