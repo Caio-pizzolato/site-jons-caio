@@ -1,5 +1,7 @@
-import { Room, RoomEvent, ScreenSharePresets, Track } from 'livekit-client';
+import { Room, RoomEvent, Track, VideoPreset } from 'livekit-client';
 import { iconNode } from '../public/icons.js';
+
+const screenSharePreset = new VideoPreset(1920,1080,7_000_000,60,'medium');
 
 export function roundTripMs(report) {
   if (!report) return null;
@@ -15,7 +17,7 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
   const room = new Room({
     adaptiveStream:true,dynacast:true,webAudioMix:true,
     audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},
-    publishDefaults:{screenShareEncoding:ScreenSharePresets.h1080fps15.encoding}
+    publishDefaults:{screenShareEncoding:screenSharePreset.encoding}
   });
   const elements = new Map();
   const analyzers = new Map();
@@ -249,7 +251,7 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       const participant = room.localParticipant;
       await participant.setScreenShareEnabled(!participant.isScreenShareEnabled,{
         audio:withAudio,systemAudio:withAudio ? 'include' : 'exclude',
-        resolution:ScreenSharePresets.h1080fps15.resolution,contentHint:'detail'
+        resolution:screenSharePreset.resolution,contentHint:'motion'
       });
       return {sharing:participant.isScreenShareEnabled,audio:Boolean(participant.getTrackPublication(Track.Source.ScreenShareAudio)?.track)};
     },
