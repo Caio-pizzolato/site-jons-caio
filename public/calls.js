@@ -1,4 +1,4 @@
-import { checked, dom, labelButton, wireForm } from './tool-ui.js';
+import { checked, dom, labelButton } from './tool-ui.js';
 import { icon, iconNode } from './icons.js';
 import { validBookImage } from './book-media.js';
 import { createCallSounds } from './call-sounds.js';
@@ -290,56 +290,91 @@ export function mountCalls(root,client,access,userId) {
   if (access === 'owner') {
     const settings = dom('dialog','call-invites');
     settings.setAttribute('aria-labelledby','call-invites-title');
-    settings.innerHTML = '<div class="section-heading"><h2 id="call-invites-title">Convites</h2><button class="button" data-close-invites type="button">Fechar</button></div><form><label>Nome de usuário<input name="username" placeholder="@usuario" required maxlength="25"></label><button class="button primary" type="submit">Conceder acesso</button><p class="meta" role="status"></p></form><ul class="private-call-people" aria-label="Perfis convidados"></ul>';
-    const openInvites = labelButton('Convites',() => settings.showModal(),'button call-invite-button');
+    settings.innerHTML = '<div class="section-heading"><h2 id="call-invites-title">Convites</h2><button class="button" data-close-invites type="button">Fechar</button></div><p class="meta">Selecione quem pode entrar na chamada.</p><p class="meta" role="status"></p><ul class="call-invite-profiles" aria-label="Perfis disponíveis"></ul>';
+    const openInvites = labelButton('Convites',() => {
+      settings.showModal();
+      void loadInvites(0);
+    },'button call-invite-button');
     openInvites.prepend(iconNode('users'));
     find('connection').before(openInvites);
     settings.querySelector('[data-close-invites]').onclick = () => settings.close();
     hud.after(settings);
-    const form = settings.querySelector('form');
-    const message = form.querySelector('[role=status]');
+    const message = settings.querySelector('[role=status]');
     const list = settings.querySelector('ul');
-    async function loadInvites() {
-      const invitations = checked(await client.from('call_access').select('user_id,flight_profiles(username)').eq('role','guest').order('user_id'));
-      if (disposed) return;
-      if (!invitations.length) { list.replaceChildren(dom('li','meta','Nenhum perfil convidado.')); return; }
-      list.replaceChildren(...invitations.map(invite => {
-        const item = dom('li');
-        const label = '@'+(invite.flight_profiles?.username || 'convidado');
-        const revoke = labelButton('Revogar acesso',async () => {
-          revoke.disabled = true;
-          try {
-            const result = await api('revoke',{userId:invite.user_id});
-            if (disposed) return;
-            if (!result.disconnected) {
-              message.textContent = 'Acesso revogado. Clique novamente para tentar encerrar uma conexão que ainda esteja ativa.';
-              return;
-            }
-            message.textContent = result.revoked ? 'Acesso revogado para '+label+'.' : 'O acesso já estava revogado.';
-            await loadInvites();
-          } catch (error) { if (!disposed) message.textContent = error.message; }
-          finally { revoke.disabled = false; }
-        });
-        revoke.setAttribute('aria-label','Revogar acesso de '+label);
-        item.append(dom('strong','',label),revoke);
-        return item;
-      }));
+    const pageSize = 24;
+    let request = 0;
+    const more = labelButton('Mostrar mais perfis',() => void loadInvites(list.children.length));
+    more.hidden = true;
+    list.after(more);
+
+    function profileRow(person,hasAccess) {
+      const name = person.display_name || '@'+person.username;
+      const item = dom('li');
+      const picture = dom('span','call-invite-picture',name.replace(/^@/,'').slice(0,2).toUpperCase());
+      picture.setAttribute('aria-hidden','true');
+      if (validBookImage(person.avatar)) {
+        const image = dom('img');
+        image.alt = '';
+        image.loading = 'lazy';
+        image.onerror = () => image.remove();
+        image.src = person.avatar;
+        picture.append(image);
+      }
+      const identity = dom('span','call-invite-identity');
+      identity.append(dom('strong','',name));
+      if (person.display_name) identity.append(dom('small','meta','@'+person.username));
+      const action = dom('span','call-invite-action');
+      let retry = false;
+      const button = labelButton('',async () => {
+        button.disabled = true;
+        try {
+          if (hasAccess || retry) {
+            const result = await api('revoke',{userId:person.user_id});
+            hasAccess = false;
+            retry = !result.disconnected;
+            message.textContent = retry ? 'Acesso revogado. Tente encerrar a conexão novamente.' : 'Acesso revogado para '+name+'.';
+          } else {
+            const {error} = await client.from('call_access').insert({user_id:person.user_id});
+            if (error && error.code !== '23505') throw error;
+            hasAccess = true;
+            message.textContent = name+' já pode entrar na chamada.';
+          }
+          updateButton();
+        } catch (error) { message.textContent = error.message; }
+        finally { button.disabled = false; }
+      },'call-invite-profile');
+      function updateButton() {
+        action.textContent = retry ? 'Encerrar conexão' : hasAccess ? 'Revogar acesso' : 'Permitir';
+        button.dataset.allowed = String(hasAccess);
+        button.setAttribute('aria-label',action.textContent+' · '+name+(hasAccess ? ' · Acesso liberado' : ''));
+      }
+      button.append(picture,identity,action);
+      updateButton();
+      item.append(button);
+      return item;
     }
-    wireForm(form,message,async data => {
-      const username = data.get('username').trim().toLowerCase().replace(/^@/,'');
-      if (!/^[a-z0-9_]{3,24}$/.test(username)) throw Error('Digite um nome de usuário válido.');
-      const invited = checked(await client.from('flight_profiles').select('user_id').eq('username',username).maybeSingle());
-      if (!invited) throw Error('Perfil não encontrado.');
-      if (invited.user_id === userId) throw Error('Seu perfil já tem acesso.');
-      const {error} = await client.from('call_access').insert({user_id:invited.user_id});
-      if (error?.code === '23505') throw Error('Esse perfil já tem acesso.');
-      if (error) throw error;
-      if (disposed) return;
-      form.reset();
-      message.textContent = '@'+username+' já pode acessar Chamadas.';
-      await loadInvites();
-    });
-    void loadInvites().catch(error => { if (!disposed) message.textContent = error.message; });
+    async function loadInvites(start) {
+      const ticket = ++request;
+      if (!start) list.replaceChildren();
+      more.hidden = true;
+      message.textContent = 'Carregando perfis…';
+      try {
+        const people = checked(await client.from('study_people').select('user_id,username,display_name,avatar')
+          .neq('user_id',userId).order('username').order('user_id').range(start,start+pageSize));
+        const page = people.slice(0,pageSize);
+        const guests = page.length ? checked(await client.from('call_access').select('user_id')
+          .eq('role','guest').in('user_id',page.map(person => person.user_id))) : [];
+        if (disposed || ticket !== request) return;
+        const allowed = new Set(guests.map(guest => guest.user_id));
+        list.append(...page.map(person => profileRow(person,allowed.has(person.user_id))));
+        message.textContent = list.children.length ? '' : 'Nenhum outro perfil cadastrado.';
+        more.hidden = people.length <= pageSize;
+      } catch {
+        if (disposed || ticket !== request) return;
+        message.textContent = 'Não foi possível carregar os perfis.';
+        message.append(' ',labelButton('Tentar novamente',() => void loadInvites(start)));
+      }
+    }
   }
   return () => {
     disposed = true;

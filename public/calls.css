@@ -111,6 +111,17 @@
 .call-feedback:empty{display:none}
 .call-invites{max-width:min(92vw,470px)}
 .call-invites h2{margin:0}
+.call-invite-profiles{display:grid;gap:4px;list-style:none;padding:0;margin:0 0 12px;max-height:52vh;overflow:auto;overscroll-behavior:contain}
+.call-invite-profile{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:1px solid transparent;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.call-invite-profile:hover,.call-invite-profile:focus-visible{background:#ffffff0a;border-color:#ffffff20}
+.call-invite-profile:disabled{opacity:.6;cursor:wait}
+.call-invite-picture{position:relative;display:grid;place-items:center;overflow:hidden;width:38px;height:38px;flex:none;border-radius:50%;background:#27282e;font-size:.72rem}
+.call-invite-picture img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.call-invite-identity{display:grid;flex:1;min-width:0}
+.call-invite-identity strong,.call-invite-identity small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.call-invite-identity strong{font-size:.86rem;font-weight:600}
+.call-invite-action{font-size:.76rem;white-space:nowrap;color:#e2e3e9}
+.call-invite-profile[data-allowed=true] .call-invite-action{color:#9be4b9}
 @media(max-width:520px){
   .call-hud-header{gap:8px;flex-wrap:wrap}
   .call-hud-icon{display:none}
