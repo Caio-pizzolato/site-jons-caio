@@ -1,4 +1,4 @@
-import { AccessToken, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
+import { AccessToken, ParticipantInfo_State, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { shared } from '../public/config.js';
 import { getEstudioUser, GitHubError, noStore, requireValue } from './_github-user.js';
 
@@ -9,6 +9,7 @@ const settings = () => ({
   url:process.env.LIVEKIT_URL, key:process.env.LIVEKIT_API_KEY, secret:process.env.LIVEKIT_API_SECRET
 });
 const configured = ({url,key,secret}) => Boolean(url && /^wss:\/\//.test(url) && key && secret);
+const roomService = config => new RoomServiceClient(config.url.replace(/^wss:/,'https:'),config.key,config.secret,{requestTimeout:5});
 
 async function database(request,path,method='GET') {
   const response = await fetch(shared.url+'/rest/v1/'+path,{
@@ -29,18 +30,31 @@ async function handle(request) {
     try { body = JSON.parse(raw); }
     catch { return json({error:'Solicitação inválida.'},400); }
     requireValue(body && typeof body === 'object',400,'Solicitação inválida.');
+    const config = settings();
+    if (body.action === 'preview') {
+      const [profile] = await database(request,'flight_profiles?select=user_id&user_id=eq.'+encodeURIComponent(user.id));
+      requireValue(profile,403,'Complete seu perfil para ver as chamadas.');
+      if (!configured(config)) return json({configured:false,participants:[]});
+      try {
+        const online = await roomService(config).listParticipants(room);
+        return json({configured:true,participants:online.filter(person => person.state === ParticipantInfo_State.ACTIVE && uuid.test(person.identity))
+          .map(person => ({id:person.identity,name:person.name || 'Participante'}))});
+      } catch (error) {
+        if (Number(error.status) === 404 || error.code === 'not_found') return json({configured:true,participants:[]});
+        return json({error:'Não foi possível consultar quem está na chamada.'},503);
+      }
+    }
     const [permission] = await database(request,'call_access?select=role&user_id=eq.'+encodeURIComponent(user.id));
     requireValue(permission,403,'Seu perfil ainda não recebeu acesso às chamadas.');
-    const config = settings();
     if (body.action === 'revoke') {
       requireValue(permission.role === 'owner',403,'Somente o dono pode revogar convites.');
       requireValue(typeof body.userId === 'string' && uuid.test(body.userId),400,'Perfil inválido.');
+      requireValue(body.userId !== user.id,400,'O acesso do dono não pode ser revogado.');
       const revoked = await database(request,'call_access?role=eq.guest&user_id=eq.'+body.userId,'DELETE');
       let disconnected = !configured(config);
       if (!disconnected) {
         try {
-          const service = new RoomServiceClient(config.url.replace(/^wss:/,'https:'),config.key,config.secret,{requestTimeout:5});
-          await service.removeParticipant(room,body.userId,{revokeTokenTs:BigInt(Math.floor(Date.now()/1000))});
+          await roomService(config).removeParticipant(room,body.userId,{revokeTokenTs:BigInt(Math.floor(Date.now()/1000))});
           disconnected = true;
         } catch {}
       }

@@ -1,6 +1,16 @@
 import { Room, RoomEvent, ScreenSharePresets, Track } from 'livekit-client';
 
-export function createCall(media,update,updateLevels,cue = () => {}) {
+export function roundTripMs(report) {
+  if (!report) return null;
+  const stats = [...report.values()];
+  const transport = stats.find(item => item.type === 'transport' && item.selectedCandidatePairId);
+  const pair = transport ? report.get(transport.selectedCandidatePairId) :
+    stats.find(item => item.type === 'candidate-pair' && item.state === 'succeeded' && item.nominated);
+  const seconds = pair?.currentRoundTripTime;
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds*1000) : null;
+}
+
+export function createCall(media,update,updateLevels,cue = () => {},updateNetwork = () => {}) {
   const room = new Room({
     adaptiveStream:true,dynacast:true,
     audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},
@@ -11,6 +21,34 @@ export function createCall(media,update,updateLevels,cue = () => {}) {
   const announcedShares = new Set();
   let microphone, processor, filtering = false, closed = false, meter, audioContext;
   const people = () => [room.localParticipant,...room.remoteParticipants.values()];
+  let networkTimer, networkGeneration = 0, sampling = false;
+  async function sampleNetwork() {
+    if (closed || sampling || document.hidden || room.state !== 'connected') return;
+    sampling = true;
+    const generation = networkGeneration;
+    try {
+      const manager = room.engine.pcManager;
+      const reports = await Promise.allSettled([manager?.subscriber?.getStats(),manager?.publisher?.getStats()]);
+      const ping = reports.flatMap(result => result.status === 'fulfilled' ? [roundTripMs(result.value)] : [])
+        .find(value => value !== null);
+      if (!closed && generation === networkGeneration) updateNetwork(ping ?? null);
+    } catch {
+      if (!closed && generation === networkGeneration) updateNetwork(null);
+    } finally {
+      sampling = false;
+    }
+  }
+  function stopNetwork() {
+    clearInterval(networkTimer);
+    networkTimer = undefined;
+    networkGeneration++;
+    updateNetwork(null);
+  }
+  room.on(RoomEvent.ConnectionStateChanged,connection => {
+    if (connection !== 'connected') return stopNetwork();
+    networkTimer ??= setInterval(sampleNetwork,2500);
+    void sampleNetwork();
+  });
   function unlockMeters() {
     if (closed) return;
     try {
@@ -190,6 +228,7 @@ export function createCall(media,update,updateLevels,cue = () => {}) {
     chooseMic:id => room.switchActiveDevice('audioinput',id),
     close() {
       closed = true;
+      stopNetwork();
       clearInterval(meter);
       for (const id of analyzers.keys()) unmonitor(id);
       if (audioContext) void audioContext.close().catch(() => {});

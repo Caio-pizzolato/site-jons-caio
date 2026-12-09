@@ -20,7 +20,21 @@
 .call-kicker{margin:0 0 3px;font-size:.72rem;color:#a7a8ad}
 .call-connection{display:flex;align-items:center;gap:7px;margin:0 0 0 auto;white-space:nowrap;color:#c5c6cb;font-size:.76rem}
 .call-connection::before{content:"";width:7px;height:7px;border-radius:50%;background:#7e8994}
-.call-hud[data-connected=true] .call-connection::before{background:#fff;box-shadow:0 0 10px #ffffff78}
+.call-network{--signal:#a4a8b1;display:inline-flex;align-items:center;gap:7px;color:var(--signal);font-size:.76rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.call-network[hidden]{display:none}
+.call-network[data-quality=good]{--signal:#71e3a5}
+.call-network[data-quality=fair]{--signal:#ffcc70}
+.call-network[data-quality=poor]{--signal:#ff8f8f}
+.call-network-bars{display:flex;align-items:end;gap:2px}
+.call-network-bars i{width:3px;border-radius:1px;background:currentColor;opacity:.25}
+.call-network-bars i:nth-child(1){height:4px}
+.call-network-bars i:nth-child(2){height:7px}
+.call-network-bars i:nth-child(3){height:10px}
+.call-network-bars i:nth-child(4){height:13px}
+.call-network[data-quality=good] i,
+.call-network[data-quality=fair] i:nth-child(-n+2),
+.call-network[data-quality=poor] i:first-child{opacity:1}
+.call-hud:is([data-connected=true],[data-preview=true]) .call-connection::before{background:#fff;box-shadow:0 0 10px #ffffff78}
 .call-stage{
   position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:center;justify-items:center;gap:22px;
   padding:clamp(37px,6vw,82px) clamp(14px,4vw,58px);
@@ -98,7 +112,7 @@
 .call-invites{max-width:min(92vw,470px)}
 .call-invites h2{margin:0}
 @media(max-width:520px){
-  .call-hud-header{gap:8px}
+  .call-hud-header{gap:8px;flex-wrap:wrap}
   .call-hud-icon{display:none}
   .call-invite-button{font-size:.72rem;padding-inline:7px}
   .call-roster{--avatar-size:clamp(107px,30vw,156px);gap:20px}

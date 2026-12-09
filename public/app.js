@@ -90,7 +90,7 @@ function render() {
   document.body.classList.toggle('study-profile-full',canWrite() && page === 'perfil');
   document.body.classList.toggle('workspace-full', canWrite() && (page === 'codigo' || page === 'comunidade'));
   document.body.classList.toggle('code-full', canWrite() && page === 'codigo');
-  document.body.classList.toggle('calls-full',canWrite() && page === 'chamadas' && Boolean(callAccess));
+  document.body.classList.toggle('calls-full',canWrite() && page === 'chamadas');
   $('#location').innerHTML = 'Espaço de estudos <span>/</span> ' + routes[page];
   document.querySelectorAll('[data-view]').forEach(link => {
     if (link.dataset.view === page) link.setAttribute('aria-current', 'page');
@@ -100,7 +100,7 @@ function render() {
   $('#mode').textContent = session ? 'Meu perfil' : 'Entrar';
   $('#account').setAttribute('aria-label',canWrite() ? 'Meu perfil' : 'Minha conta');
   $('.sidebar nav').hidden = !canWrite();
-  $('[data-view="chamadas"]').hidden = !canWrite() || !callAccess;
+  $('[data-view="chamadas"]').hidden = !canWrite();
   $('#add').hidden = !canWrite();
   const showFaces = canWrite() && page === 'inicio';
   $('#portrait-toggle').hidden = !showFaces;
@@ -125,8 +125,7 @@ function render() {
     return;
   }
   if (page === 'chamadas') {
-    if (callAccess) disposeView = mountCalls(view,client,callAccess,session.user.id);
-    else view.innerHTML = '<section class="page-heading"><h1>Chamadas</h1><p>Esta área exige um convite do Caio.</p></section>';
+    disposeView = mountCalls(view,client,callAccess,session.user.id);
     return;
   }
   if (page === 'perfil') {
@@ -817,7 +816,6 @@ async function refreshCallAccess() {
   if (callAccess === next) return;
   callAccess = next;
   if (currentRoute() === 'chamadas') render();
-  else $('[data-view="chamadas"]').hidden = !canWrite() || !next;
 }
 
 async function saveScore(_name, score) {

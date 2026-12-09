@@ -10,12 +10,16 @@ export function mountCalls(root,client,access,userId) {
         <span class="call-hud-icon">${icon('headphones')}</span>
         <div><p class="call-kicker">Chamadas</p><h1>Sala privada</h1></div>
         <p class="call-connection" data-connection aria-live="polite">Fora da chamada</p>
+        <span class="call-network" data-network hidden>
+          <span class="call-network-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span data-ping>— ms</span>
+        </span>
       </header>
       <div class="call-stage">
         <div class="call-waiting">
           <span class="call-waiting-orb">${icon('headphones')}</span>
-          <strong>Pronto para conversar?</strong>
-          <p class="meta">A sala é exclusiva para perfis convidados.</p>
+          <strong data-wait-title>Buscando participantes…</strong>
+          <p class="meta">A entrada é exclusiva para perfis convidados.</p>
         </div>
         <div class="private-call-media"></div>
         <ul class="call-roster" aria-label="Participantes" data-density="few"></ul>
@@ -43,7 +47,7 @@ export function mountCalls(root,client,access,userId) {
   const preferences = root.querySelector('.private-call-settings');
   const join = find('join');
   const sounds = createCallSounds();
-  let call, disposed = false, available = false;
+  let call, disposed = false, available = false, connectionState = 'disconnected', previewPending = false;
   const participantsById = new Map();
   const profiles = new Map();
   const pendingProfiles = new Set();
@@ -109,7 +113,7 @@ export function mountCalls(root,client,access,userId) {
       entry.spectrum.style.setProperty('--band-'+index,Math.min(1,strength).toFixed(2));
     });
   }
-  function renderRoster(people) {
+  function renderRoster(people,preview=false) {
     const present = new Set(people.map(person => person.id));
     for (const [id,entry] of participantsById) if (!present.has(id)) {
       entry.item.remove();
@@ -148,19 +152,33 @@ export function mountCalls(root,client,access,userId) {
       paintPortrait(entry);
       entry.item.classList.toggle('call-speaking',person.speaking && !person.muted);
       entry.item.classList.toggle('call-muted',person.muted);
+      entry.badge.hidden = preview;
       if (entry.muted !== person.muted) {
         entry.muted = person.muted;
         entry.badge.replaceChildren(iconNode(person.muted ? 'mic-off' : 'mic'));
       }
-      const signal = person.muted ? 'No mudo' : person.speaking ? 'Falando' : person.quality === 'poor' ? 'Conexão instável' : 'Microfone ligado';
+      const signal = preview ? 'Na chamada' : person.muted ? 'No mudo' : person.speaking ? 'Falando' : person.quality === 'poor' ? 'Conexão instável' : 'Microfone ligado';
       if (entry.signal.textContent !== signal) entry.signal.textContent = signal;
       setVoice(entry,person.level,person.speaking && !person.muted);
     }
     loadPortraits(people);
   }
+  function renderNetwork(ping) {
+    const indicator = find('network');
+    const quality = ping === null ? 'unknown' : ping <= 120 ? 'good' : ping <= 240 ? 'fair' : 'poor';
+    const label = {unknown:'Medindo a latência',good:'Conexão boa',fair:'Conexão regular',poor:'Latência alta'}[quality];
+    const reading = ping === null ? '— ms' : ping+' ms';
+    indicator.dataset.quality = quality;
+    indicator.title = ping === null ? label : label+' · '+reading;
+    indicator.setAttribute('aria-label',indicator.title);
+    if (find('ping').textContent !== reading) find('ping').textContent = reading;
+  }
   function renderState({connection,canPlay,mic,sharing,filtering,participants}) {
     if (disposed) return;
+    connectionState = connection;
     const connected = connection === 'connected';
+    find('network').hidden = !connected;
+    if (!connected) renderNetwork(null);
     const busy = connection !== 'disconnected';
     const connectionLabel = connected ? 'Ao vivo · '+participants.length : connection === 'reconnecting' ? 'Reconectando…'
       : busy ? 'Conectando…' : 'Fora da chamada';
@@ -168,7 +186,7 @@ export function mountCalls(root,client,access,userId) {
     hud.dataset.connected = String(connected);
     hud.dataset.sharing = String(Boolean(media.querySelector('.call-screen')));
     waiting.hidden = participants.length > 0;
-    join.hidden = busy;
+    join.hidden = !access || busy;
     join.disabled = !available || pendingControls.has('join');
     preferences.hidden = !connected;
     find('leave').hidden = !busy;
@@ -181,6 +199,28 @@ export function mountCalls(root,client,access,userId) {
     find('noise').setAttribute('aria-pressed',String(filtering));
     find('sound').hidden = !connected || canPlay;
     renderRoster(participants);
+    if (!busy) void refreshPreview();
+  }
+  async function refreshPreview() {
+    if (disposed || previewPending || connectionState !== 'disconnected' || document.hidden) return;
+    previewPending = true;
+    try {
+      const result = await api('preview');
+      if (disposed || connectionState !== 'disconnected') return;
+      waiting.hidden = result.participants.length > 0;
+      find('wait-title').textContent = !result.configured ? 'Sala indisponível no momento' : 'Sala vazia';
+      const count = result.participants.length;
+      find('connection').textContent = count ? 'Ao vivo · '+count : 'Fora da chamada';
+      hud.dataset.preview = String(count > 0);
+      renderRoster(result.participants,true);
+    } catch {
+      if (disposed || connectionState !== 'disconnected') return;
+      renderRoster([],true);
+      waiting.hidden = false;
+      hud.dataset.preview = 'false';
+      find('connection').textContent = 'Presença indisponível';
+      find('wait-title').textContent = 'Prévia indisponível no momento';
+    } finally { previewPending = false; }
   }
   async function refreshDevices() {
     const devices = find('devices');
@@ -210,6 +250,7 @@ export function mountCalls(root,client,access,userId) {
     const ticket = await api('join');
     const {createCall} = await import('./editor-assets/call-media.js');
     if (disposed) return;
+    hud.dataset.preview = 'false';
     call?.close();
     const active = createCall(media,state => { if (call === active) renderState(state); },people => {
       if (disposed || call !== active) return;
@@ -217,7 +258,9 @@ export function mountCalls(root,client,access,userId) {
         const entry = participantsById.get(person.identity);
         if (entry) setVoice(entry,person.level,person.speaking,person.bands);
       }
-    },cue => { if (!disposed && call === active) sounds.play(cue); });
+    },cue => { if (!disposed && call === active) sounds.play(cue); },ping => {
+      if (!disposed && call === active) renderNetwork(ping);
+    });
     call = active;
     try { await call.join(ticket.url,ticket.token); }
     catch (error) { active.close(); throw error; }
@@ -229,13 +272,20 @@ export function mountCalls(root,client,access,userId) {
   bind('sound',() => call.enableSound());
   bind('leave',() => call.leave());
   find('devices').onchange = () => { void call?.chooseMic(find('devices').value).catch(report); };
+  join.hidden = !access;
   join.disabled = true;
-  void api('status').then(result => {
-    if (disposed) return;
-    available = result.configured;
-    join.disabled = !available;
-    if (!available) feedback.textContent = 'A sala aguarda a configuração do LiveKit.';
-  }).catch(report);
+  if (access) {
+    void api('status').then(result => {
+      if (disposed) return;
+      available = result.configured;
+      join.disabled = !available;
+      if (!available) feedback.textContent = 'A sala aguarda a configuração do LiveKit.';
+    }).catch(report);
+  } else feedback.textContent = 'Você pode ver a prévia. Para entrar, peça um convite ao Caio.';
+  const previewTimer = setInterval(() => void refreshPreview(),8000);
+  const refreshVisible = () => { if (!document.hidden) void refreshPreview(); };
+  document.addEventListener('visibilitychange',refreshVisible);
+  void refreshPreview();
 
   if (access === 'owner') {
     const settings = dom('dialog','call-invites');
@@ -291,5 +341,11 @@ export function mountCalls(root,client,access,userId) {
     });
     void loadInvites().catch(error => { if (!disposed) message.textContent = error.message; });
   }
-  return () => { disposed = true; call?.close(); sounds.close(); };
+  return () => {
+    disposed = true;
+    clearInterval(previewTimer);
+    document.removeEventListener('visibilitychange',refreshVisible);
+    call?.close();
+    sounds.close();
+  };
 }
