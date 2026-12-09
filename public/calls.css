@@ -61,8 +61,8 @@
   margin-top:calc(var(--bar-size)*-.5);margin-left:-1px;background:#fff;border-radius:3px;box-shadow:0 0 7px #ffffffa8;
   transform:rotate(var(--angle)) translateY(calc(var(--avatar-size)*-.57));
 }
-.call-portrait{display:grid;place-items:center;width:100%;height:100%;overflow:hidden;border-radius:inherit;color:#f1f1f4;font-size:calc(var(--avatar-size)*.27);font-weight:650;background:radial-gradient(circle at 20% 20%,#41444e,#212229)}
-.call-portrait img{width:100%;height:100%;object-fit:cover}
+.call-portrait{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;border-radius:inherit;color:#f1f1f4;font-size:calc(var(--avatar-size)*.27);font-weight:650;background:radial-gradient(circle at 20% 20%,#41444e,#212229)}
+.call-portrait img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center}
 .call-mic-badge{
   position:absolute;right:0;bottom:0;display:grid;place-items:center;width:27px;aspect-ratio:1;
   border:2px solid #17191e;border-radius:50%;background:#ececf0;color:#17181c;
