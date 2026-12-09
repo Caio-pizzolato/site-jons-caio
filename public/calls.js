@@ -28,14 +28,18 @@ export function mountCalls(root,client,access,userId) {
         <button class="button primary call-control" type="button" data-join>${icon('phone-call')}<span>Entrar na chamada</span></button>
         <button class="button call-control" type="button" data-mic hidden></button>
         <button class="button call-control" type="button" data-deafen hidden></button>
-        <button class="button call-control" type="button" data-screen hidden></button>
+        <div class="call-share-controls" data-share-controls hidden>
+          <button class="button call-control" type="button" data-screen></button>
+          <label class="call-share-audio" data-share-audio-option>
+            <input type="checkbox" data-share-audio checked> Incluir áudio
+          </label>
+        </div>
         <button class="button call-control" type="button" data-noise hidden aria-pressed="false">${icon('sliders-horizontal')}<span>Reduzir ruído</span></button>
         <button class="button call-control" type="button" data-sound hidden>${icon('volume-2')}<span>Ativar som</span></button>
         <button class="button call-control call-hangup" type="button" data-leave hidden>${icon('phone-off')}<span>Sair da chamada</span></button>
       </div>
       <div class="private-call-settings" hidden>
         <label>Microfone<select data-devices><option value="default">Padrão do sistema</option></select></label>
-        <label class="option"><input type="checkbox" data-share-audio> Compartilhar também o áudio quando disponível</label>
       </div>
       <p class="call-feedback meta" data-feedback role="status"></p>
     </section>`;
@@ -279,13 +283,14 @@ export function mountCalls(root,client,access,userId) {
     join.disabled = !available || pendingControls.has('join');
     preferences.hidden = !connected;
     find('leave').hidden = !busy;
-    for (const control of ['mic','deafen','screen','noise']) find(control).hidden = !connected;
+    for (const control of ['mic','deafen','share-controls','noise']) find(control).hidden = !connected;
     labelControl(find('mic'),mic ? 'Silenciar microfone' : 'Ativar microfone',mic ? 'mic' : 'mic-off');
     labelControl(find('deafen'),deafened ? 'Voltar a ouvir' : 'Silenciar chamada',deafened ? 'volume-x' : 'headphones');
     find('deafen').setAttribute('aria-pressed',String(deafened));
     syncAudioControls();
     labelControl(find('screen'),sharing ? 'Parar compartilhamento' : 'Compartilhar tela','monitor-up');
     find('screen').disabled = !navigator.mediaDevices?.getDisplayMedia || pendingControls.has('screen');
+    find('share-audio-option').hidden = sharing || !navigator.mediaDevices?.getDisplayMedia;
     find('mic').setAttribute('aria-pressed',String(mic));
     find('screen').setAttribute('aria-pressed',String(sharing));
     find('noise').setAttribute('aria-pressed',String(filtering));
@@ -371,7 +376,13 @@ export function mountCalls(root,client,access,userId) {
   });
   bind('mic',async () => { await call.toggleMic(); await refreshDevices(); });
   bind('deafen',() => call.toggleDeafen());
-  bind('screen',() => call.toggleScreen(find('share-audio').checked));
+  bind('screen',async () => {
+    const withAudio = find('share-audio').checked;
+    const result = await call.toggleScreen(withAudio);
+    if (disposed || !result.sharing || !withAudio) return;
+    feedback.textContent = result.audio ? 'Tela compartilhada com áudio.' :
+      'Tela compartilhada sem áudio. Para incluir som, tente compartilhar uma aba e marque a opção de áudio na janela do navegador.';
+  });
   bind('noise',() => call.toggleFilter());
   bind('sound',() => call.enableSound());
   bind('leave',() => call.leave());

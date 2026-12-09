@@ -245,10 +245,13 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       for (const [track,entry] of elements) if (entry.participantId) applyVolume(track,entry.participantId);
       state();
     },
-    toggleScreen(withAudio) {
-      return room.localParticipant.setScreenShareEnabled(!room.localParticipant.isScreenShareEnabled,{
-        audio:withAudio,resolution:ScreenSharePresets.h1080fps15.resolution,contentHint:'detail'
+    async toggleScreen(withAudio) {
+      const participant = room.localParticipant;
+      await participant.setScreenShareEnabled(!participant.isScreenShareEnabled,{
+        audio:withAudio,systemAudio:withAudio ? 'include' : 'exclude',
+        resolution:ScreenSharePresets.h1080fps15.resolution,contentHint:'detail'
       });
+      return {sharing:participant.isScreenShareEnabled,audio:Boolean(participant.getTrackPublication(Track.Source.ScreenShareAudio)?.track)};
     },
     async toggleFilter() {
       if (!microphone) throw Error('Ative o microfone primeiro.');
