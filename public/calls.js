@@ -73,7 +73,7 @@ export function mountCalls(root,client,access,userId) {
   }
   function updateVolume(percent) {
     if (!volumeTarget) return;
-    call.setVolume(volumeTarget.id,percent);
+    call.setVolume(volumeTarget.id,percent,volumeTarget.screen);
     volumeSlider.value = String(percent);
     volumeValue.textContent = percent+'%';
   }
@@ -83,8 +83,11 @@ export function mountCalls(root,client,access,userId) {
     closeVolume();
     volumeTarget = entry;
     entry.avatar.setAttribute('aria-expanded','true');
+    const fullscreen = document.fullscreenElement;
+    if (fullscreen?.contains(entry.avatar)) fullscreen.append(volumePanel);
+    else hud.after(volumePanel);
     volumePanel.querySelector('[data-volume-name]').textContent = entry.name.textContent;
-    volumeSlider.value = String(call.getVolume(entry.id));
+    volumeSlider.value = String(call.getVolume(entry.id,entry.screen));
     volumeValue.textContent = volumeSlider.value+'%';
     volumePanel.hidden = false;
     const anchor = entry.avatar.getBoundingClientRect();
@@ -99,6 +102,13 @@ export function mountCalls(root,client,access,userId) {
   volumePanel.onkeydown = event => { if (event.key === 'Escape') closeVolume(true); };
   volumeSlider.oninput = () => updateVolume(volumeSlider.valueAsNumber);
   volumePanel.querySelector('button').onclick = () => updateVolume(100);
+  function screenVolume(event) {
+    const frame = event.target.closest('.call-screen');
+    const button = frame?.querySelector('[data-screen-volume]');
+    if (!button || (event.type === 'click' && !button.contains(event.target))) return;
+    openVolume({id:frame.dataset.presenter,avatar:button,name:frame.querySelector('.call-screen-name'),screen:true},event);
+  }
+  media.onclick = media.oncontextmenu = screenVolume;
   async function api(action,extra={}) {
     const {data,error} = await client.auth.getSession();
     if (error || data.session?.user.id !== userId) throw Error('Entre novamente no Estúdio.');
@@ -254,7 +264,7 @@ export function mountCalls(root,client,access,userId) {
     if (disposed) return;
     connectionState = connection;
     const connected = connection === 'connected';
-    if (!connected) closeVolume();
+    if (!connected || (volumeTarget?.screen && !volumeTarget.avatar.isConnected)) closeVolume();
     find('network').hidden = !connected;
     if (!connected) renderNetwork(null);
     const busy = connection !== 'disconnected';

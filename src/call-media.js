@@ -1,4 +1,5 @@
 import { Room, RoomEvent, ScreenSharePresets, Track } from 'livekit-client';
+import { iconNode } from '../public/icons.js';
 
 export function roundTripMs(report) {
   if (!report) return null;
@@ -20,6 +21,7 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
   const analyzers = new Map();
   const announcedShares = new Set();
   const participantVolumes = new Map();
+  const screenVolumes = new Map();
   let deafened = false, restoreMic = false;
   let microphone, processor, filtering = false, closed = false, meter, audioContext;
   const people = () => [room.localParticipant,...room.remoteParticipants.values()];
@@ -107,17 +109,34 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       element.setAttribute('aria-label','Tela compartilhada');
       const frame = document.createElement('figure');
       frame.className = 'call-screen';
+      frame.dataset.presenter = person.identity;
       const caption = document.createElement('figcaption');
-      caption.textContent = person === room.localParticipant ? 'Sua tela' : 'Tela de '+(person?.name || 'participante');
+      const title = document.createElement('span');
+      title.className = 'call-screen-name';
+      title.textContent = person === room.localParticipant ? 'Sua tela' : 'Tela de '+(person?.name || 'participante');
+      title.title = title.textContent;
       const expand = document.createElement('button');
       expand.type = 'button';
       expand.className = 'button call-screen-expand';
-      expand.textContent = 'Tela cheia';
+      expand.setAttribute('aria-label',title.textContent+' em tela cheia');
+      expand.title = 'Tela cheia';
+      expand.append(iconNode('maximize'));
       expand.hidden = !frame.requestFullscreen;
       expand.addEventListener('click',() => {
         const action = document.fullscreenElement === frame ? document.exitFullscreen() : frame.requestFullscreen();
         void action.catch(() => {});
       });
+      caption.append(title);
+      if (person !== room.localParticipant) {
+        const volume = document.createElement('button');
+        volume.type = 'button';
+        volume.className = 'button call-screen-expand';
+        volume.dataset.screenVolume = '';
+        volume.setAttribute('aria-label','Ajustar volume de '+title.textContent.toLowerCase());
+        volume.title = 'Volume da tela';
+        volume.append(iconNode('volume-2'));
+        caption.append(volume);
+      }
       caption.append(expand);
       frame.append(caption,element);
       media.append(frame);
@@ -181,7 +200,8 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
     state();
   });
   function applyVolume(track,id) {
-    track.setVolume(deafened ? 0 : (participantVolumes.get(id) ?? 100)/100);
+    const volumes = track.source === Track.Source.ScreenShareAudio ? screenVolumes : participantVolumes;
+    track.setVolume(deafened ? 0 : (volumes.get(id) ?? 100)/100);
   }
   async function setMic(enabled) {
     unlockMeters();
@@ -247,9 +267,9 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       state();
     },
     enableSound() { unlockMeters(); return room.startAudio(); },
-    getVolume:id => participantVolumes.get(id) ?? 100,
-    setVolume(id,percent) {
-      participantVolumes.set(id,percent);
+    getVolume:(id,screen) => (screen ? screenVolumes : participantVolumes).get(id) ?? 100,
+    setVolume(id,percent,screen) {
+      (screen ? screenVolumes : participantVolumes).set(id,percent);
       for (const [track,entry] of elements) if (entry.participantId === id) applyVolume(track,id);
     },
     chooseMic:id => room.switchActiveDevice('audioinput',id),
