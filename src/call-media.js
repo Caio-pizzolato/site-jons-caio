@@ -12,13 +12,14 @@ export function roundTripMs(report) {
 
 export function createCall(media,update,updateLevels,cue = () => {},updateNetwork = () => {}) {
   const room = new Room({
-    adaptiveStream:true,dynacast:true,
+    adaptiveStream:true,dynacast:true,webAudioMix:true,
     audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},
     publishDefaults:{screenShareEncoding:ScreenSharePresets.h1080fps15.encoding}
   });
   const elements = new Map();
   const analyzers = new Map();
   const announcedShares = new Set();
+  const participantVolumes = new Map();
   let microphone, processor, filtering = false, closed = false, meter, audioContext;
   const people = () => [room.localParticipant,...room.remoteParticipants.values()];
   let networkTimer, networkGeneration = 0, sampling = false;
@@ -121,6 +122,7 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       media.append(frame);
       elements.set(track,{element,frame});
     } else {
+      if (participantVolumes.has(person?.identity)) track.setVolume(participantVolumes.get(person.identity)/100);
       monitor(person,track);
       element.hidden = true;
       media.append(element);
@@ -225,6 +227,14 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       state();
     },
     enableSound() { unlockMeters(); return room.startAudio(); },
+    getVolume:id => participantVolumes.get(id) ?? 100,
+    setVolume(id,percent) {
+      participantVolumes.set(id,percent);
+      const participant = room.remoteParticipants.get(id);
+      for (const publication of participant?.audioTrackPublications.values() ?? []) {
+        publication.track?.setVolume(percent/100);
+      }
+    },
     chooseMic:id => room.switchActiveDevice('audioinput',id),
     close() {
       closed = true;

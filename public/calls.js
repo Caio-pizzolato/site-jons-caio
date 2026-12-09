@@ -43,6 +43,15 @@ export function mountCalls(root,client,access,userId) {
   const media = root.querySelector('.private-call-media');
   const roster = root.querySelector('.call-roster');
   const hud = root.querySelector('.call-hud');
+  const volumePanel = dom('div','call-volume-panel');
+  volumePanel.hidden = true;
+  volumePanel.setAttribute('role','dialog');
+  volumePanel.setAttribute('aria-label','Volume individual');
+  volumePanel.innerHTML = '<label><span data-volume-name></span><output>100%</output><input type="range" min="0" max="200" value="100" aria-label="Volume individual em porcentagem"></label><button class="button" type="button">Voltar a 100%</button>';
+  hud.after(volumePanel);
+  const volumeSlider = volumePanel.querySelector('input');
+  const volumeValue = volumePanel.querySelector('output');
+  let volumeTarget;
   const waiting = root.querySelector('.call-waiting');
   const preferences = root.querySelector('.private-call-settings');
   const join = find('join');
@@ -55,6 +64,40 @@ export function mountCalls(root,client,access,userId) {
   let localPing = null;
   const pingQuality = ping => ping === null ? 'unknown' : ping <= 120 ? 'good' : ping <= 240 ? 'fair' : 'poor';
   const connectionLabels = {unknown:'Qualidade da conexão indisponível',good:'Conexão boa',fair:'Conexão regular',poor:'Conexão instável'};
+  function closeVolume(restoreFocus = false) {
+    if (restoreFocus) volumeTarget?.avatar.focus();
+    volumeTarget?.avatar.setAttribute('aria-expanded','false');
+    volumeTarget = undefined;
+    volumePanel.hidden = true;
+  }
+  function updateVolume(percent) {
+    if (!volumeTarget) return;
+    call.setVolume(volumeTarget.id,percent);
+    volumeSlider.value = String(percent);
+    volumeValue.textContent = percent+'%';
+  }
+  function openVolume(entry,event) {
+    if (!call || entry.avatar.disabled) return;
+    event.preventDefault();
+    closeVolume();
+    volumeTarget = entry;
+    entry.avatar.setAttribute('aria-expanded','true');
+    volumePanel.querySelector('[data-volume-name]').textContent = entry.name.textContent;
+    volumeSlider.value = String(call.getVolume(entry.id));
+    volumeValue.textContent = volumeSlider.value+'%';
+    volumePanel.hidden = false;
+    const anchor = entry.avatar.getBoundingClientRect();
+    const x = event.clientX || anchor.right;
+    const y = event.clientY || anchor.bottom;
+    volumePanel.style.left = Math.max(8,Math.min(x,window.innerWidth-volumePanel.offsetWidth-8))+'px';
+    volumePanel.style.top = Math.max(8,Math.min(y,window.innerHeight-volumePanel.offsetHeight-8))+'px';
+    volumeSlider.focus();
+  }
+  const dismissVolume = event => { if (!volumePanel.contains(event.target)) closeVolume(); };
+  document.addEventListener('pointerdown',dismissVolume);
+  volumePanel.onkeydown = event => { if (event.key === 'Escape') closeVolume(true); };
+  volumeSlider.oninput = () => updateVolume(volumeSlider.valueAsNumber);
+  volumePanel.querySelector('button').onclick = () => updateVolume(100);
   async function api(action,extra={}) {
     const {data,error} = await client.auth.getSession();
     if (error || data.session?.user.id !== userId) throw Error('Entre novamente no Estúdio.');
@@ -119,6 +162,7 @@ export function mountCalls(root,client,access,userId) {
   function renderRoster(people,preview=false) {
     const present = new Set(people.map(person => person.id));
     for (const [id,entry] of participantsById) if (!present.has(id)) {
+      if (volumeTarget === entry) closeVolume();
       entry.item.remove();
       participantsById.delete(id);
     }
@@ -128,7 +172,8 @@ export function mountCalls(root,client,access,userId) {
       if (!entry) {
         const item = dom('li','call-participant');
         item.style.setProperty('--float-delay',String(-(participantsById.size%7)*.72)+'s');
-        const avatar = dom('div','call-avatar');
+        const avatar = dom('button','call-avatar');
+        avatar.type = 'button';
         const spectrum = dom('span','call-spectrum');
         spectrum.setAttribute('aria-hidden','true');
         for (let index=0;index<32;index++) {
@@ -154,11 +199,18 @@ export function mountCalls(root,client,access,userId) {
         network.append(bars);
         item.append(avatar,network,name,signal);
         roster.append(item);
-        entry = {id:person.id,item,picture,name,badge,signal,spectrum,network};
+        entry = {id:person.id,item,avatar,picture,name,badge,signal,spectrum,network};
+        avatar.oncontextmenu = avatar.onclick = event => openVolume(entry,event);
         participantsById.set(person.id,entry);
       }
       entry.displayName = person.name;
       paintPortrait(entry);
+      entry.avatar.disabled = preview || person.id === userId || connectionState !== 'connected';
+      if (!entry.avatar.disabled) {
+        entry.avatar.setAttribute('aria-label','Ajustar volume de '+entry.name.textContent);
+        entry.avatar.setAttribute('aria-haspopup','dialog');
+        if (volumeTarget !== entry) entry.avatar.setAttribute('aria-expanded','false');
+      }
       entry.item.classList.toggle('call-speaking',person.speaking && !person.muted);
       entry.item.classList.toggle('call-muted',person.muted);
       entry.badge.hidden = preview;
@@ -201,6 +253,7 @@ export function mountCalls(root,client,access,userId) {
     if (disposed) return;
     connectionState = connection;
     const connected = connection === 'connected';
+    if (!connected) closeVolume();
     find('network').hidden = !connected;
     if (!connected) renderNetwork(null);
     const busy = connection !== 'disconnected';
@@ -404,6 +457,8 @@ export function mountCalls(root,client,access,userId) {
     disposed = true;
     clearInterval(previewTimer);
     document.removeEventListener('visibilitychange',refreshVisible);
+    document.removeEventListener('pointerdown',dismissVolume);
+    volumePanel.remove();
     call?.close();
     sounds.close();
   };
