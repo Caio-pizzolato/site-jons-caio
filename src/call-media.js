@@ -251,13 +251,54 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       for (const [track,entry] of elements) if (entry.participantId) applyVolume(track,entry.participantId);
       state();
     },
-    async toggleScreen(withAudio) {
+    async toggleScreen(withAudio,surface) {
       const participant = room.localParticipant;
-      await participant.setScreenShareEnabled(!participant.isScreenShareEnabled,{
-        audio:withAudio,systemAudio:withAudio ? 'include' : 'exclude',
-        resolution:screenSharePreset.resolution,contentHint:'detail'
+      if (participant.isScreenShareEnabled) {
+        await participant.setScreenShareEnabled(false);
+        return {sharing:false,audio:false};
+      }
+      const {width,height,frameRate} = screenSharePreset.resolution;
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video:{displaySurface:surface,width:{ideal:width},height:{ideal:height},frameRate:{ideal:frameRate,max:frameRate}},
+        audio:withAudio && surface !== 'monitor',
+        systemAudio:'exclude',windowAudio:withAudio && surface === 'window' ? 'window' : 'exclude',
+        selfBrowserSurface:'exclude',
+        ...(surface === 'monitor' ? {} : {monitorTypeSurfaces:'exclude'})
       });
-      return {sharing:participant.isScreenShareEnabled,audio:Boolean(participant.getTrackPublication(Track.Source.ScreenShareAudio)?.track)};
+      const [video] = stream.getVideoTracks();
+      const [audioTrack] = stream.getAudioTracks();
+      const capturedSurface = video?.getSettings().displaySurface;
+      // Chromium can fall back to "System Audio" for a window on unsupported systems.
+      const isolatedAudio = surface === 'browser' || (surface === 'window' && audioTrack?.label === 'Application Audio');
+      const audio = withAudio && capturedSurface === surface && isolatedAudio ? audioTrack : undefined;
+      for (const track of stream.getAudioTracks()) if (track !== audio) track.stop();
+      const stopTracks = () => stream.getTracks().forEach(track => track.stop());
+      try {
+        if (closed || room.state !== 'connected') {
+          stopTracks();
+          return {sharing:false,audio:false};
+        }
+        if (!video) throw Error('O navegador não retornou uma imagem para compartilhar.');
+        if (capturedSurface && capturedSurface !== surface) {
+          throw Error('Selecione no navegador o mesmo tipo de fonte escolhido na chamada.');
+        }
+        video.contentHint = 'detail';
+        video.addEventListener('ended',() => {
+          if (!audio) return;
+          audio.stop();
+          void participant.unpublishTrack(audio).catch(() => {});
+        },{once:true});
+        await participant.publishTrack(video,{source:Track.Source.ScreenShare});
+        if (audio && video.readyState === 'live') {
+          await participant.publishTrack(audio,{source:Track.Source.ScreenShareAudio});
+          if (video.readyState !== 'live') await participant.unpublishTrack(audio);
+        }
+        return {sharing:participant.isScreenShareEnabled,audio:Boolean(participant.getTrackPublication(Track.Source.ScreenShareAudio)?.track)};
+      } catch (error) {
+        stopTracks();
+        await Promise.allSettled([video,audio].filter(Boolean).map(track => participant.unpublishTrack(track)));
+        throw error;
+      }
     },
     async toggleFilter() {
       if (!microphone) throw Error('Ative o microfone primeiro.');

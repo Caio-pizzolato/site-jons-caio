@@ -29,6 +29,11 @@ export function mountCalls(root,client,access,userId) {
         <button class="button call-control" type="button" data-mic hidden></button>
         <button class="button call-control" type="button" data-deafen hidden></button>
         <div class="call-share-controls" data-share-controls hidden>
+          <select data-share-source aria-label="Fonte do compartilhamento">
+            <option value="window">Janela ou aplicativo</option>
+            <option value="browser">Aba do navegador</option>
+            <option value="monitor">Tela inteira</option>
+          </select>
           <button class="button call-control" type="button" data-screen></button>
           <label class="call-share-audio" data-share-audio-option>
             <input type="checkbox" data-share-audio checked> Incluir áudio
@@ -290,7 +295,8 @@ export function mountCalls(root,client,access,userId) {
     syncAudioControls();
     labelControl(find('screen'),sharing ? 'Parar compartilhamento' : 'Compartilhar tela','monitor-up');
     find('screen').disabled = !navigator.mediaDevices?.getDisplayMedia || pendingControls.has('screen');
-    find('share-audio-option').hidden = sharing || !navigator.mediaDevices?.getDisplayMedia;
+    find('share-source').hidden = sharing || !navigator.mediaDevices?.getDisplayMedia;
+    find('share-audio-option').hidden = find('share-source').hidden || find('share-source').value === 'monitor';
     find('mic').setAttribute('aria-pressed',String(mic));
     find('screen').setAttribute('aria-pressed',String(sharing));
     find('noise').setAttribute('aria-pressed',String(filtering));
@@ -376,12 +382,16 @@ export function mountCalls(root,client,access,userId) {
   });
   bind('mic',async () => { await call.toggleMic(); await refreshDevices(); });
   bind('deafen',() => call.toggleDeafen());
+  find('share-source').onchange = () => {
+    find('share-audio-option').hidden = find('share-source').value === 'monitor';
+  };
   bind('screen',async () => {
-    const withAudio = find('share-audio').checked;
-    const result = await call.toggleScreen(withAudio);
+    const surface = find('share-source').value;
+    const withAudio = surface !== 'monitor' && find('share-audio').checked;
+    const result = await call.toggleScreen(withAudio,surface);
     if (disposed || !result.sharing || !withAudio) return;
     feedback.textContent = result.audio ? 'Tela compartilhada com áudio.' :
-      'Tela compartilhada sem áudio. Para incluir som, tente compartilhar uma aba e marque a opção de áudio na janela do navegador.';
+      'Compartilhando sem som. Na janela do navegador, marque o áudio da aba ou do aplicativo, se disponível.';
   });
   bind('noise',() => call.toggleFilter());
   bind('sound',() => call.enableSound());

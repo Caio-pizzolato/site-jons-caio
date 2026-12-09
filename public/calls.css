@@ -121,6 +121,9 @@
 .call-share-controls[hidden],.call-share-audio[hidden]{display:none}
 .call-share-audio{padding:0 5px;color:#d9d9df;font-size:.77rem;white-space:nowrap;cursor:pointer}
 .call-share-audio input{width:14px;height:14px;margin:0;accent-color:#e7e7ed}
+.call-share-controls{flex-wrap:wrap;justify-content:center}
+.call-share-controls select{width:auto;max-width:100%;font-size:.77rem}
+.call-share-controls select[hidden]{display:none}
 .call-control[aria-pressed=true]{background:#26282e;color:#fff;border-color:#ffffff54}
 .call-dock .call-hangup{color:#fff;background:#6b3037;border-color:#a5525c}
 .call-dock .call-hangup:hover{background:#853740}
