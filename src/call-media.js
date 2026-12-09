@@ -20,6 +20,7 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
   const analyzers = new Map();
   const announcedShares = new Set();
   const participantVolumes = new Map();
+  let deafened = false, restoreMic = false;
   let microphone, processor, filtering = false, closed = false, meter, audioContext;
   const people = () => [room.localParticipant,...room.remoteParticipants.values()];
   let networkTimer, networkGeneration = 0, sampling = false;
@@ -89,7 +90,7 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
     return {level:Math.max(fallback,Math.min(1,rms*3.5)),bands};
   }
   const state = () => update({
-    connection:room.state,canPlay:room.canPlaybackAudio,mic:room.localParticipant.isMicrophoneEnabled,
+    connection:room.state,canPlay:room.canPlaybackAudio,mic:room.localParticipant.isMicrophoneEnabled,deafened,
     sharing:room.localParticipant.isScreenShareEnabled,filtering,
     participants:room.state === 'disconnected' ? [] : people().filter(person => person.identity).map(person => ({
       id:person.identity,name:person.name || 'Participante',speaking:person.isSpeaking,
@@ -122,11 +123,12 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       media.append(frame);
       elements.set(track,{element,frame});
     } else {
-      if (participantVolumes.has(person?.identity)) track.setVolume(participantVolumes.get(person.identity)/100);
+      const participantId = person.identity;
+      applyVolume(track,participantId);
       monitor(person,track);
       element.hidden = true;
       media.append(element);
-      elements.set(track,{element,frame:element});
+      elements.set(track,{element,frame:element,participantId});
     }
     state();
   }
@@ -172,11 +174,24 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
     meter = undefined;
     microphone = processor = undefined;
     filtering = false;
+    deafened = restoreMic = false;
     announcedShares.clear();
     for (const track of elements.keys()) detach(track);
     for (const id of analyzers.keys()) unmonitor(id);
     state();
   });
+  function applyVolume(track,id) {
+    track.setVolume(deafened ? 0 : (participantVolumes.get(id) ?? 100)/100);
+  }
+  async function setMic(enabled) {
+    unlockMeters();
+    const publication = await room.localParticipant.setMicrophoneEnabled(enabled);
+    if (enabled) {
+      microphone = publication?.track;
+      monitor(room.localParticipant,microphone);
+    }
+    cue(enabled ? 'unmute' : 'mute');
+  }
   return {
     async join(url,token) {
       unlockMeters();
@@ -193,16 +208,21 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
     },
     async leave() { await room.disconnect(); cue('leave'); },
     async toggleMic() {
-      unlockMeters();
-      if (room.localParticipant.isMicrophoneEnabled) {
-        await room.localParticipant.setMicrophoneEnabled(false);
-        cue('mute');
+      if (deafened) return;
+      await setMic(!room.localParticipant.isMicrophoneEnabled);
+      state();
+    },
+    async toggleDeafen() {
+      if (deafened) {
+        if (restoreMic) await setMic(true);
+        deafened = restoreMic = false;
       } else {
-        const publication = await room.localParticipant.setMicrophoneEnabled(true);
-        microphone = publication?.track;
-        monitor(room.localParticipant,microphone);
-        cue('unmute');
+        restoreMic = room.localParticipant.isMicrophoneEnabled;
+        if (restoreMic) await setMic(false);
+        if (closed || room.state !== 'connected') return;
+        deafened = true;
       }
+      for (const [track,entry] of elements) if (entry.participantId) applyVolume(track,entry.participantId);
       state();
     },
     toggleScreen(withAudio) {
@@ -230,10 +250,7 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
     getVolume:id => participantVolumes.get(id) ?? 100,
     setVolume(id,percent) {
       participantVolumes.set(id,percent);
-      const participant = room.remoteParticipants.get(id);
-      for (const publication of participant?.audioTrackPublications.values() ?? []) {
-        publication.track?.setVolume(percent/100);
-      }
+      for (const [track,entry] of elements) if (entry.participantId === id) applyVolume(track,id);
     },
     chooseMic:id => room.switchActiveDevice('audioinput',id),
     close() {

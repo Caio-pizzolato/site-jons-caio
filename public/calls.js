@@ -27,6 +27,7 @@ export function mountCalls(root,client,access,userId) {
       <div class="call-dock" data-controls aria-label="Controles da chamada">
         <button class="button primary call-control" type="button" data-join>${icon('phone-call')}<span>Entrar na chamada</span></button>
         <button class="button call-control" type="button" data-mic hidden></button>
+        <button class="button call-control" type="button" data-deafen hidden></button>
         <button class="button call-control" type="button" data-screen hidden></button>
         <button class="button call-control" type="button" data-noise hidden aria-pressed="false">${icon('sliders-horizontal')}<span>Reduzir ruído</span></button>
         <button class="button call-control" type="button" data-sound hidden>${icon('volume-2')}<span>Ativar som</span></button>
@@ -249,7 +250,7 @@ export function mountCalls(root,client,access,userId) {
     indicator.setAttribute('aria-label',indicator.title);
     if (find('ping').textContent !== reading) find('ping').textContent = reading;
   }
-  function renderState({connection,canPlay,mic,sharing,filtering,participants}) {
+  function renderState({connection,canPlay,mic,deafened=false,sharing,filtering,participants}) {
     if (disposed) return;
     connectionState = connection;
     const connected = connection === 'connected';
@@ -261,20 +262,24 @@ export function mountCalls(root,client,access,userId) {
       : busy ? 'Conectando…' : 'Fora da chamada';
     if (find('connection').textContent !== connectionLabel) find('connection').textContent = connectionLabel;
     hud.dataset.connected = String(connected);
+    hud.dataset.deafened = String(deafened);
     hud.dataset.sharing = String(Boolean(media.querySelector('.call-screen')));
     waiting.hidden = participants.length > 0;
     join.hidden = !access || busy;
     join.disabled = !available || pendingControls.has('join');
     preferences.hidden = !connected;
     find('leave').hidden = !busy;
-    for (const control of ['mic','screen','noise']) find(control).hidden = !connected;
+    for (const control of ['mic','deafen','screen','noise']) find(control).hidden = !connected;
     labelControl(find('mic'),mic ? 'Silenciar microfone' : 'Ativar microfone',mic ? 'mic' : 'mic-off');
+    labelControl(find('deafen'),deafened ? 'Voltar a ouvir' : 'Silenciar chamada',deafened ? 'volume-x' : 'headphones');
+    find('deafen').setAttribute('aria-pressed',String(deafened));
+    syncAudioControls();
     labelControl(find('screen'),sharing ? 'Parar compartilhamento' : 'Compartilhar tela','monitor-up');
     find('screen').disabled = !navigator.mediaDevices?.getDisplayMedia || pendingControls.has('screen');
     find('mic').setAttribute('aria-pressed',String(mic));
     find('screen').setAttribute('aria-pressed',String(sharing));
     find('noise').setAttribute('aria-pressed',String(filtering));
-    find('sound').hidden = !connected || canPlay;
+    find('sound').hidden = !connected || canPlay || deafened;
     renderRoster(participants);
     if (!busy) void refreshPreview();
   }
@@ -310,16 +315,27 @@ export function mountCalls(root,client,access,userId) {
     }
     if ([...devices.options].some(option => option.value === selected)) devices.value = selected;
   }
+  function syncAudioControls() {
+    const changing = pendingControls.has('mic') || pendingControls.has('deafen');
+    find('mic').disabled = changing || hud.dataset.deafened === 'true';
+    find('deafen').disabled = changing;
+  }
   function bind(control,action) {
     const button = find(control);
     button.onclick = async () => {
       if (button.disabled) return;
       pendingControls.add(control);
       button.disabled = true;
+      const audioControl = control === 'mic' || control === 'deafen';
+      if (audioControl) syncAudioControls();
       feedback.textContent = '';
       try { await action(); }
       catch (error) { report(error); }
-      finally { pendingControls.delete(control); button.disabled = control === 'join' && !available; }
+      finally {
+        pendingControls.delete(control);
+        if (audioControl) syncAudioControls();
+        else button.disabled = control === 'join' && !available;
+      }
     };
   }
   bind('join',async () => {
@@ -344,6 +360,7 @@ export function mountCalls(root,client,access,userId) {
     await refreshDevices();
   });
   bind('mic',async () => { await call.toggleMic(); await refreshDevices(); });
+  bind('deafen',() => call.toggleDeafen());
   bind('screen',() => call.toggleScreen(find('share-audio').checked));
   bind('noise',() => call.toggleFilter());
   bind('sound',() => call.enableSound());
