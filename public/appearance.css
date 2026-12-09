@@ -277,3 +277,13 @@ book-pdf-preview{display:block;min-height:45px}
 .code-intelligence-tooltip{margin:0;padding:9px 12px;max-width:min(540px,86vw);max-height:230px;overflow:auto;white-space:pre-wrap;font: .8rem/1.5 ui-monospace,Consolas,monospace}
 .code-intelligence-choices{display:grid;gap:6px;margin:12px 0}
 .code-intelligence-choices .button{text-align:left;white-space:normal}
+.private-call.card{margin-bottom:14px;gap:10px}
+.private-call.card:hover{border-color:var(--border)}
+.private-call-settings,.private-call-media{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.private-call-settings label{min-width:0}
+.private-call-settings select{max-width:min(100%,280px)}
+.private-call-media:empty,.private-call-people:empty{display:none}
+.private-call-media video{display:block;width:min(100%,960px);height:auto;max-height:70vh;border-radius:8px;background:#101216}
+.private-call-people{list-style:none;display:grid;gap:8px;padding:0;margin:0}
+.private-call-people li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--border);border-radius:8px}
+.private-call-people .call-speaking{border-color:#a5cbae;background:#94c5a319}

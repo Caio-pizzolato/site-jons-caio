@@ -25,6 +25,10 @@ await build({
 });
 
 const nativeRoot = 'public/editor-assets/native';
+await build({
+  entryPoints:['src/call-media.js'],outfile:'public/editor-assets/call-media.js',
+  bundle:true,minify:true,platform:'browser',format:'esm'
+});
 const fontRoot = 'node_modules/@fontsource/jetbrains-mono';
 await copyFile(fontRoot+'/files/jetbrains-mono-latin-400-normal.woff2','public/editor-assets/jetbrains-mono.woff2');
 await copyFile(fontRoot+'/LICENSE','public/editor-assets/jetbrains-mono-license.txt');

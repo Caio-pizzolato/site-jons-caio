@@ -9,6 +9,7 @@ import { mountCommunity } from './community.js';
 import { mountFocus, mountStudy } from './study.js';
 import { mountStudyProfile } from './study-profile.js';
 import { mountGoalWall, mountPeople } from './study-people.js';
+import { mountCalls } from './calls.js';
 import { startStudyClock } from './study-clock.js';
 import { mountCode } from './code-studio.js';
 import { mountFinodromo } from './finodromo.js';
@@ -20,7 +21,7 @@ const $ = (selector, node = document) => node.querySelector(selector);
 const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const norm = value => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const kinds = {resumo:['Resumo','file-text',''],exercicio:['Exercício','check','mint'],livro:['Livro','library','peach'],arquivo:['Arquivo','file','']};
-const routes = {inicio:'Visão geral',pessoas:'Pessoas',biblioteca:'Biblioteca',guias:'Guias de estudo',exercicios:'Exercícios',jogo:'Arena',estudos:'Biblioteca',cartoes:'Cartões de revisão',agenda:'Agenda',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx',perfil:'Perfil'};
+const routes = {inicio:'Visão geral',pessoas:'Pessoas',biblioteca:'Biblioteca',guias:'Guias de estudo',exercicios:'Exercícios',jogo:'Arena',estudos:'Biblioteca',cartoes:'Cartões de revisão',agenda:'Agenda',codigo:'Código',finodromo:'finodromo ufop',comunidade:'resenhax do clubexxx',perfil:'Perfil',chamadas:'Chamadas'};
 const configured = Boolean(shared.url && shared.key);
 const dialog = $('#dialog');
 const content = $('#dialog-content');
@@ -34,6 +35,7 @@ const movingBooks = new Set();
 let scores = [];
 let solved = {};
 let client, session, profile, synced = false, disposeView;
+let callAccess;
 let loading = configured;
 let flightIds = null;
 let checkingFlight = false;
@@ -97,6 +99,7 @@ function render() {
   $('#mode').textContent = session ? 'Meu perfil' : 'Entrar';
   $('#account').setAttribute('aria-label',canWrite() ? 'Meu perfil' : 'Minha conta');
   $('.sidebar nav').hidden = !canWrite();
+  $('[data-view="chamadas"]').hidden = !canWrite() || !callAccess;
   $('#add').hidden = !canWrite();
   const showFaces = canWrite() && page === 'inicio';
   $('#portrait-toggle').hidden = !showFaces;
@@ -118,6 +121,11 @@ function render() {
   }
   if (page === 'pessoas') {
     disposeView = mountPeople(view,client);
+    return;
+  }
+  if (page === 'chamadas') {
+    if (callAccess) disposeView = mountCalls(view,client,callAccess,session.user.id);
+    else view.innerHTML = '<section class="page-heading"><h1>Chamadas</h1><p>Esta área exige um convite do Caio.</p></section>';
     return;
   }
   if (page === 'perfil') {
@@ -799,6 +807,18 @@ async function refreshFlight() {
   }
 }
 
+async function refreshCallAccess() {
+  const account = session?.user.id;
+  if (!account || !profile) return;
+  const {data,error} = await client.from('call_access').select('role').eq('user_id',account).maybeSingle();
+  if (error || session?.user.id !== account) return;
+  const next = data?.role;
+  if (callAccess === next) return;
+  callAccess = next;
+  if (currentRoute() === 'chamadas') render();
+  else $('[data-view="chamadas"]').hidden = !canWrite() || !next;
+}
+
 async function saveScore(_name, score) {
   if (!canWrite()) throw Error('Entre no seu perfil para registrar a pontuação.');
   const {error} = await client.rpc('save_personal_score', {new_score:score});
@@ -861,6 +881,7 @@ function account(signingUp = false) {
       const {error} = await client.auth.signOut({scope:'local'});
       if (error) throw error;
       session = profile = undefined;
+      callAccess = undefined;
       synced = false;
       items = [];
       shelves = [];
@@ -887,6 +908,7 @@ function account(signingUp = false) {
     session = result.data.session;
     try { await refresh(); }
     finally { render(); }
+    void refreshCallAccess().catch(() => {});
     if (profile) dialog.close();
     else profileEditor();
   });
@@ -905,6 +927,7 @@ if (configured) {
       if (session && (event === 'SIGNED_OUT' ||
         (event === 'SIGNED_IN' && nextSession.user.id !== session.user.id))) {
         session = profile = undefined;
+        callAccess = undefined;
         synced = false;
         items = [];
         shelves = [];
@@ -923,7 +946,10 @@ if (configured) {
     if (session) await refresh();
   } catch (error) { notify('Falha ao carregar o espaço compartilhado.'); }
   setInterval(refreshFlight,15000);
+  setInterval(() => { if (!document.hidden) void refreshCallAccess().catch(() => {}); },15000);
   document.addEventListener('visibilitychange',refreshFlight);
+  document.addEventListener('visibilitychange',() => { if (!document.hidden) void refreshCallAccess().catch(() => {}); });
   loading = false;
   render();
+  void refreshCallAccess().catch(() => {});
 }
