@@ -25,6 +25,9 @@ export function mountBookReader(dialog, root, book, progressKey) {
   if (introduction) cover.append(dom('p','reading',introduction));
   page.append(cover);
   const scroll = dom('div','book-reading-scroll');
+  scroll.tabIndex = 0;
+  scroll.setAttribute('role','region');
+  scroll.setAttribute('aria-label','Conteúdo do livro');
   const navigation = [];
   const markActive = active => {
     for (const {section,button} of navigation) {

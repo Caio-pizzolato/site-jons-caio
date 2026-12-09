@@ -130,17 +130,19 @@ body.book-editor-open{overflow:hidden}
 .book-block-kind,.book-insert-menu .book-outline-link{display:flex;align-items:center;gap:7px}
 .book-insert-menu .site-icon{width:14px;height:14px}
 .book-empty-icon .site-icon{width:24px;height:24px}
-dialog.book-reading-dialog{inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#e8e6e1;color:#242329;color-scheme:light;animation:none}
+dialog.book-reading-dialog{position:fixed;inset:0;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;background:#e8e6e1;color:#242329;color-scheme:light;animation:none}
 .book-reading-dialog>#dialog-content,.book-reading-content{height:100%;display:flex;flex-direction:column;min-height:0}
-.book-reading-dialog .dialog-header{align-items:center;margin:0;padding:12px clamp(12px,3vw,36px);background:#222334;color:#fff}
+.book-reading-dialog .dialog-header{flex:none;align-items:center;margin:0;padding:12px clamp(12px,3vw,36px);background:#222334;color:#fff}
 .book-reading-dialog .dialog-header h2{margin:0;font-size:1rem;overflow-wrap:anywhere}
 .book-reading-dialog #dialog-content>.actions,.book-reading-dialog #copy-public-book,.book-reading-dialog #back-to-profile{padding:8px 16px;margin:0;background:#e8e6e1}
-.book-reading-layout{display:grid;grid-template-columns:clamp(165px,21vw,260px) minmax(0,1fr);flex:1;min-height:0;order:2}
-.book-reading-index{display:flex;flex-direction:column;overflow:auto;padding:20px 12px;background:#f5f3ef;border-right:1px solid #d7d3ca}
+.book-reading-layout{display:grid;grid-template-areas:"index reading";grid-template-columns:clamp(165px,21vw,260px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1;min-height:0;order:2}
+.book-reading-layout>.book-reading-index{grid-area:index}
+.book-reading-index{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:20px 12px;background:#f5f3ef;border-right:1px solid #d7d3ca}
 .book-reading-index h2{font-size:.88rem;margin:0 0 8px;padding:0 8px;color:#655d71}
 .book-reading-link{background:transparent;border:0;color:#33294b;text-align:left;padding:8px;border-radius:6px;overflow-wrap:anywhere}
 .book-reading-link:hover{background:#e7dff4}
-.book-reading-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;padding:clamp(10px,3vw,36px)}
+.book-reading-scroll{grid-area:reading;min-height:0;min-width:0;overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;padding:clamp(10px,3vw,36px)}
+.book-reading-scroll:focus-visible{outline:1px solid currentColor;outline-offset:-2px}
 .book-reading-paper{width:min(100%,780px);min-height:100%;margin:auto;padding:clamp(18px,5vw,66px);background:#fffdf8;box-shadow:0 8px 30px #342b2722;border:1px solid #ded9cf;font:1.05rem/1.7 Georgia,serif;overflow-wrap:anywhere}
 .book-reading-front{text-align:center;padding:12px 0 34px;border-bottom:1px solid #ddd4c8}
 .book-reading-front .book-cover{width:120px;margin-bottom:16px}
@@ -152,8 +154,8 @@ dialog.book-reading-dialog{inset:0;width:100vw;height:100dvh;max-width:none;max-
 .book-reading-paper a:not(.button){color:#553688;text-decoration:underline}
 .book-reading-paper :focus-visible,.book-reading-index :focus-visible{outline:2px solid #7653ad}
 .book-reading-empty{font-style:italic;color:#655d71;margin-top:24px}
-@media(max-width:640px){
-  .book-reading-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+@media(max-width:740px){
+  .book-reading-layout{grid-template-areas:"index" "reading";grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .book-reading-index{flex-direction:row;gap:4px;padding:6px;overflow:auto;border-right:0;border-bottom:1px solid #d7d3ca}
   .book-reading-index h2{align-self:center;margin:0}
   .book-reading-link{flex:none;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

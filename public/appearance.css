@@ -113,7 +113,7 @@ dialog.book-reading-dialog { background:#101112;color:var(--ink);color-scheme:da
 /* Reading layout */
 .book-reading-dialog .dialog-header{padding:11px clamp(16px,2.6vw,42px);min-height:62px}
 .book-reading-dialog .dialog-header h2{font:700 clamp(1.12rem,2.2vw,1.65rem)/1.15 Georgia,serif;letter-spacing:-.025em}
-.book-reading-layout{grid-template-columns:clamp(195px,19vw,305px) minmax(0,1fr)}
+@media(min-width:741px){.book-reading-layout{grid-template-columns:clamp(195px,19vw,305px) minmax(0,1fr)}}
 .book-reading-index{padding:clamp(18px,3vw,45px) clamp(12px,2vw,34px);background:#111213}
 .book-reading-index h2{font:700 1.45rem/1.2 Georgia,serif;color:#f5f3ee;padding:0;margin:0 0 20px}
 .book-reading-link{border-left:2px solid transparent;border-radius:0;padding:8px 12px;margin-bottom:4px;font:400 1.02rem/1.35 Georgia,serif}
