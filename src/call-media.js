@@ -1,6 +1,6 @@
 import { Room, RoomEvent, ScreenSharePresets, Track } from 'livekit-client';
 
-export function createCall(media,update,updateLevels) {
+export function createCall(media,update,updateLevels,cue = () => {}) {
   const room = new Room({
     adaptiveStream:true,dynacast:true,
     audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},
@@ -8,6 +8,7 @@ export function createCall(media,update,updateLevels) {
   });
   const elements = new Map();
   const analyzers = new Map();
+  const announcedShares = new Set();
   let microphone, processor, filtering = false, closed = false, meter, audioContext;
   const people = () => [room.localParticipant,...room.remoteParticipants.values()];
   function unlockMeters() {
@@ -33,16 +34,20 @@ export function createCall(media,update,updateLevels) {
       const analyzer = audioContext.createAnalyser();
       analyzer.fftSize = 256;
       source.connect(analyzer);
-      analyzers.set(person.identity,{track:streamTrack,source,analyzer,samples:new Float32Array(analyzer.fftSize)});
+      analyzers.set(person.identity,{track:streamTrack,source,analyzer,samples:new Float32Array(analyzer.fftSize),
+        frequencies:new Uint8Array(analyzer.frequencyBinCount)});
     } catch {}
   }
   function meterLevel(person) {
     const fallback = Number(person.audioLevel) || 0;
     const entry = analyzers.get(person.identity);
-    if (!entry || audioContext.state !== 'running') return fallback;
+    if (!entry || audioContext.state !== 'running') return {level:fallback};
     entry.analyzer.getFloatTimeDomainData(entry.samples);
+    entry.analyzer.getByteFrequencyData(entry.frequencies);
     const rms = Math.sqrt(entry.samples.reduce((energy,sample) => energy+sample*sample,0)/entry.samples.length);
-    return Math.max(fallback,Math.min(1,rms*3.5));
+    const bands = [[1,2],[2,4],[4,7],[7,12],[12,18],[18,31]].map(([from,to]) =>
+      entry.frequencies.subarray(from,to).reduce((sum,value) => sum+value,0)/((to-from)*255));
+    return {level:Math.max(fallback,Math.min(1,rms*3.5)),bands};
   }
   const state = () => update({
     connection:room.state,canPlay:room.canPlaybackAudio,mic:room.localParticipant.isMicrophoneEnabled,
@@ -98,15 +103,25 @@ export function createCall(media,update,updateLevels) {
   for (const event of [RoomEvent.ConnectionStateChanged,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,
     RoomEvent.ActiveSpeakersChanged,RoomEvent.TrackMuted,RoomEvent.TrackUnmuted,
     RoomEvent.ConnectionQualityChanged,RoomEvent.AudioPlaybackStatusChanged]) room.on(event,state);
-  room.on(RoomEvent.TrackSubscribed,(track,_publication,person) => attach(track,person)).on(RoomEvent.TrackUnsubscribed,detach);
+  room.on(RoomEvent.ParticipantConnected,() => cue('join')).on(RoomEvent.ParticipantDisconnected,() => cue('leave'));
+  function announceShare(publication) {
+    if (publication.source !== Track.Source.ScreenShare || announcedShares.has(publication.trackSid)) return;
+    announcedShares.add(publication.trackSid);
+    cue('share');
+  }
+  room.on(RoomEvent.TrackPublished,announceShare);
+  room.on(RoomEvent.TrackUnpublished,publication => announcedShares.delete(publication.trackSid));
+  room.on(RoomEvent.TrackSubscribed,(track,publication,person) => attach(track,person)).on(RoomEvent.TrackUnsubscribed,detach);
   room.on(RoomEvent.LocalTrackPublished,publication => {
     if (publication.source === Track.Source.ScreenShare && publication.track) {
       attach(publication.track,room.localParticipant);
       elements.get(publication.track).element.muted = true;
+      announceShare(publication);
     }
     state();
   });
   room.on(RoomEvent.LocalTrackUnpublished,publication => {
+    announcedShares.delete(publication.trackSid);
     if (publication.track) detach(publication.track);
     for (const track of elements.keys()) if (track.source === Track.Source.ScreenShare &&
       ![...room.remoteParticipants.values()].some(person => person.getTrackPublication(Track.Source.ScreenShare)?.track === track)) detach(track);
@@ -117,6 +132,7 @@ export function createCall(media,update,updateLevels) {
     meter = undefined;
     microphone = processor = undefined;
     filtering = false;
+    announcedShares.clear();
     for (const track of elements.keys()) detach(track);
     for (const id of analyzers.keys()) unmonitor(id);
     state();
@@ -126,21 +142,26 @@ export function createCall(media,update,updateLevels) {
       unlockMeters();
       await room.connect(url,token);
       if (closed) await room.disconnect();
-      else if (!meter) meter = setInterval(() => {
-        if (!document.hidden && room.state === 'connected') updateLevels(people().map(person => ({
-          identity:person.identity,level:meterLevel(person),speaking:person.isSpeaking && person.isMicrophoneEnabled
-        })));
-      },80);
+      else {
+        cue('join');
+        if (!meter) meter = setInterval(() => {
+          if (!document.hidden && room.state === 'connected') updateLevels(people().map(person => ({
+            identity:person.identity,...meterLevel(person),speaking:person.isSpeaking && person.isMicrophoneEnabled
+          })));
+        },80);
+      }
     },
-    leave:() => room.disconnect(),
+    async leave() { await room.disconnect(); cue('leave'); },
     async toggleMic() {
       unlockMeters();
       if (room.localParticipant.isMicrophoneEnabled) {
         await room.localParticipant.setMicrophoneEnabled(false);
+        cue('mute');
       } else {
         const publication = await room.localParticipant.setMicrophoneEnabled(true);
         microphone = publication?.track;
         monitor(room.localParticipant,microphone);
+        cue('unmute');
       }
       state();
     },

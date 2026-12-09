@@ -1,10 +1,12 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
 import { icon, iconNode } from './icons.js';
 import { validBookImage } from './book-media.js';
+import { createCallSounds } from './call-sounds.js';
 
 export function mountCalls(root,client,access,userId) {
   root.innerHTML = `<section class="call-hud" aria-label="Sala privada">
       <header class="call-hud-header">
+        <a class="button call-back" href="#inicio" aria-label="Voltar ao Estúdio">${icon('arrow-left')}</a>
         <span class="call-hud-icon">${icon('headphones')}</span>
         <div><p class="call-kicker">Chamadas</p><h1>Sala privada</h1></div>
         <p class="call-connection" data-connection aria-live="polite">Fora da chamada</p>
@@ -40,6 +42,7 @@ export function mountCalls(root,client,access,userId) {
   const waiting = root.querySelector('.call-waiting');
   const preferences = root.querySelector('.private-call-settings');
   const join = find('join');
+  const sounds = createCallSounds();
   let call, disposed = false, available = false;
   const participantsById = new Map();
   const profiles = new Map();
@@ -95,13 +98,16 @@ export function mountCalls(root,client,access,userId) {
       }
     }).finally(() => ids.forEach(id => pendingProfiles.delete(id))).catch(() => {});
   }
-  function setVoice(entry,level,speaking) {
+  function setVoice(entry,level,speaking,bands) {
     const amplitude = speaking ? Math.min(1,Math.max(.14,Math.sqrt(Number(level) || 0))) : 0;
     const value = amplitude.toFixed(2);
     if (entry.voice !== value) {
       entry.voice = value;
       entry.item.style.setProperty('--voice',value);
     }
+    if (bands && speaking) bands.forEach((strength,index) => {
+      entry.spectrum.style.setProperty('--band-'+index,Math.min(1,strength).toFixed(2));
+    });
   }
   function renderRoster(people) {
     const present = new Set(people.map(person => person.id));
@@ -116,14 +122,26 @@ export function mountCalls(root,client,access,userId) {
         const item = dom('li','call-participant');
         item.style.setProperty('--float-delay',String(-(participantsById.size%7)*.72)+'s');
         const avatar = dom('div','call-avatar');
+        const spectrum = dom('span','call-spectrum');
+        spectrum.setAttribute('aria-hidden','true');
+        for (let index=0;index<32;index++) {
+          const bar = dom('i');
+          bar.style.setProperty('--angle',index*11.25+'deg');
+          bar.style.setProperty('--band','var(--band-'+(index%6)+', .45)');
+          bar.style.setProperty('--weight',String(.36+((index*17)%11)*.07));
+          spectrum.append(bar);
+        }
+        const ripples = dom('span','call-ripples');
+        ripples.setAttribute('aria-hidden','true');
+        ripples.append(dom('i'),dom('i'),dom('i'));
         const picture = dom('span','call-portrait');
         const badge = dom('span','call-mic-badge');
-        avatar.append(picture,badge);
+        avatar.append(ripples,spectrum,picture,badge);
         const name = dom('strong','call-name');
         const signal = dom('small','call-person-state');
         item.append(avatar,name,signal);
         roster.append(item);
-        entry = {id:person.id,item,picture,name,badge,signal};
+        entry = {id:person.id,item,picture,name,badge,signal,spectrum};
         participantsById.set(person.id,entry);
       }
       entry.displayName = person.name;
@@ -188,6 +206,7 @@ export function mountCalls(root,client,access,userId) {
     };
   }
   bind('join',async () => {
+    sounds.unlock();
     const ticket = await api('join');
     const {createCall} = await import('./editor-assets/call-media.js');
     if (disposed) return;
@@ -196,9 +215,9 @@ export function mountCalls(root,client,access,userId) {
       if (disposed || call !== active) return;
       for (const person of people) {
         const entry = participantsById.get(person.identity);
-        if (entry) setVoice(entry,person.level,person.speaking);
+        if (entry) setVoice(entry,person.level,person.speaking,person.bands);
       }
-    });
+    },cue => { if (!disposed && call === active) sounds.play(cue); });
     call = active;
     try { await call.join(ticket.url,ticket.token); }
     catch (error) { active.close(); throw error; }
@@ -219,9 +238,14 @@ export function mountCalls(root,client,access,userId) {
   }).catch(report);
 
   if (access === 'owner') {
-    const settings = dom('section','private-call card');
-    settings.innerHTML = '<h2>Convites</h2><form><label>Nome de usuário<input name="username" placeholder="@usuario" required maxlength="25"></label><button class="button primary" type="submit">Conceder acesso</button><p class="meta" role="status"></p></form><ul class="private-call-people" aria-label="Perfis convidados"></ul>';
-    root.append(settings);
+    const settings = dom('dialog','call-invites');
+    settings.setAttribute('aria-labelledby','call-invites-title');
+    settings.innerHTML = '<div class="section-heading"><h2 id="call-invites-title">Convites</h2><button class="button" data-close-invites type="button">Fechar</button></div><form><label>Nome de usuário<input name="username" placeholder="@usuario" required maxlength="25"></label><button class="button primary" type="submit">Conceder acesso</button><p class="meta" role="status"></p></form><ul class="private-call-people" aria-label="Perfis convidados"></ul>';
+    const openInvites = labelButton('Convites',() => settings.showModal(),'button call-invite-button');
+    openInvites.prepend(iconNode('users'));
+    find('connection').before(openInvites);
+    settings.querySelector('[data-close-invites]').onclick = () => settings.close();
+    hud.after(settings);
     const form = settings.querySelector('form');
     const message = form.querySelector('[role=status]');
     const list = settings.querySelector('ul');
@@ -267,5 +291,5 @@ export function mountCalls(root,client,access,userId) {
     });
     void loadInvites().catch(error => { if (!disposed) message.textContent = error.message; });
   }
-  return () => { disposed = true; call?.close(); };
+  return () => { disposed = true; call?.close(); sounds.close(); };
 }
