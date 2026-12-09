@@ -1,33 +1,50 @@
 import { checked, dom, labelButton, wireForm } from './tool-ui.js';
+import { icon, iconNode } from './icons.js';
+import { validBookImage } from './book-media.js';
 
 export function mountCalls(root,client,access,userId) {
-  root.innerHTML = `<header class="page-heading"><h1>Chamadas</h1><p>Sala de voz privada para perfis convidados.</p></header>
-    <section class="private-call card" aria-label="Sala privada">
-      <div class="section-heading"><h2>Sala privada</h2><p class="meta" data-connection>Aguardando conexão</p></div>
-      <div class="actions" data-controls>
-        <button class="button primary" type="button" data-join>Entrar na chamada</button>
-        <button class="button" type="button" data-mic hidden>Ativar microfone</button>
-        <button class="button" type="button" data-screen hidden>Compartilhar tela</button>
-        <button class="button" type="button" data-noise hidden>Filtro de ruído avançado</button>
-        <button class="button" type="button" data-sound hidden>Ativar som</button>
-        <button class="button" type="button" data-leave hidden>Sair da chamada</button>
+  root.innerHTML = `<section class="call-hud" aria-label="Sala privada">
+      <header class="call-hud-header">
+        <span class="call-hud-icon">${icon('headphones')}</span>
+        <div><p class="call-kicker">Chamadas</p><h1>Sala privada</h1></div>
+        <p class="call-connection" data-connection aria-live="polite">Fora da chamada</p>
+      </header>
+      <div class="call-stage">
+        <div class="call-waiting">
+          <span class="call-waiting-orb">${icon('headphones')}</span>
+          <strong>Pronto para conversar?</strong>
+          <p class="meta">A sala é exclusiva para perfis convidados.</p>
+        </div>
+        <div class="private-call-media"></div>
+        <ul class="call-roster" aria-label="Participantes" data-density="few"></ul>
+      </div>
+      <div class="call-dock" data-controls aria-label="Controles da chamada">
+        <button class="button primary call-control" type="button" data-join>${icon('phone-call')}<span>Entrar na chamada</span></button>
+        <button class="button call-control" type="button" data-mic hidden></button>
+        <button class="button call-control" type="button" data-screen hidden></button>
+        <button class="button call-control" type="button" data-noise hidden aria-pressed="false">${icon('sliders-horizontal')}<span>Reduzir ruído</span></button>
+        <button class="button call-control" type="button" data-sound hidden>${icon('volume-2')}<span>Ativar som</span></button>
+        <button class="button call-control call-hangup" type="button" data-leave hidden>${icon('phone-off')}<span>Sair da chamada</span></button>
       </div>
       <div class="private-call-settings" hidden>
         <label>Microfone<select data-devices><option value="default">Padrão do sistema</option></select></label>
         <label class="option"><input type="checkbox" data-share-audio> Compartilhar também o áudio quando disponível</label>
       </div>
-      <p class="meta" data-feedback role="status"></p>
-      <ul class="private-call-people" aria-label="Participantes"></ul>
-      <div class="private-call-media"></div>
+      <p class="call-feedback meta" data-feedback role="status"></p>
     </section>`;
   const find = name => root.querySelector('[data-'+name+']');
   const feedback = find('feedback');
   const media = root.querySelector('.private-call-media');
-  const roster = root.querySelector('.private-call-people');
+  const roster = root.querySelector('.call-roster');
+  const hud = root.querySelector('.call-hud');
+  const waiting = root.querySelector('.call-waiting');
   const preferences = root.querySelector('.private-call-settings');
   const join = find('join');
   let call, disposed = false, available = false;
-  let rosterKey = '';
+  const participantsById = new Map();
+  const profiles = new Map();
+  const pendingProfiles = new Set();
+  const pendingControls = new Set();
   async function api(action,extra={}) {
     const {data,error} = await client.auth.getSession();
     if (error || data.session?.user.id !== userId) throw Error('Entre novamente no Estúdio.');
@@ -42,32 +59,110 @@ export function mountCalls(root,client,access,userId) {
   function report(error) {
     if (!disposed) feedback.textContent = error.message || 'Não foi possível concluir a ação.';
   }
+  function labelControl(control,label,glyph) {
+    if (control.dataset.label === label) return;
+    control.dataset.label = label;
+    control.replaceChildren(iconNode(glyph),dom('span','',label));
+  }
+  function paintPortrait(entry) {
+    const profile = profiles.get(entry.id);
+    const name = profile?.display_name || entry.displayName;
+    entry.name.textContent = name;
+    if (entry.picture.dataset.source === (profile?.avatar || '')) return;
+    entry.picture.dataset.source = profile?.avatar || '';
+    if (!validBookImage(profile?.avatar)) {
+      entry.picture.textContent = name.slice(0,2).toUpperCase();
+      return;
+    }
+    const image = dom('img');
+    image.src = profile.avatar;
+    image.alt = '';
+    image.decoding = 'async';
+    image.onerror = () => { if (image.isConnected) entry.picture.textContent = name.slice(0,2).toUpperCase(); };
+    entry.picture.replaceChildren(image);
+  }
+  function loadPortraits(people) {
+    const ids = people.map(person => person.id).filter(id => !profiles.has(id) && !pendingProfiles.has(id));
+    if (!ids.length) return;
+    ids.forEach(id => pendingProfiles.add(id));
+    void client.from('study_people').select('user_id,display_name,avatar').in('user_id',ids).then(result => {
+      if (disposed || result.error) return;
+      ids.forEach(id => profiles.set(id,null));
+      for (const profile of result.data) {
+        profiles.set(profile.user_id,profile);
+        const entry = participantsById.get(profile.user_id);
+        if (entry) paintPortrait(entry);
+      }
+    }).finally(() => ids.forEach(id => pendingProfiles.delete(id))).catch(() => {});
+  }
+  function setVoice(entry,level,speaking) {
+    const amplitude = speaking ? Math.min(1,Math.max(.14,Math.sqrt(Number(level) || 0))) : 0;
+    const value = amplitude.toFixed(2);
+    if (entry.voice !== value) {
+      entry.voice = value;
+      entry.item.style.setProperty('--voice',value);
+    }
+  }
+  function renderRoster(people) {
+    const present = new Set(people.map(person => person.id));
+    for (const [id,entry] of participantsById) if (!present.has(id)) {
+      entry.item.remove();
+      participantsById.delete(id);
+    }
+    roster.dataset.density = people.length <= 2 ? 'few' : people.length <= 6 ? 'group' : 'crowd';
+    for (const person of people) {
+      let entry = participantsById.get(person.id);
+      if (!entry) {
+        const item = dom('li','call-participant');
+        item.style.setProperty('--float-delay',String(-(participantsById.size%7)*.72)+'s');
+        const avatar = dom('div','call-avatar');
+        const picture = dom('span','call-portrait');
+        const badge = dom('span','call-mic-badge');
+        avatar.append(picture,badge);
+        const name = dom('strong','call-name');
+        const signal = dom('small','call-person-state');
+        item.append(avatar,name,signal);
+        roster.append(item);
+        entry = {id:person.id,item,picture,name,badge,signal};
+        participantsById.set(person.id,entry);
+      }
+      entry.displayName = person.name;
+      paintPortrait(entry);
+      entry.item.classList.toggle('call-speaking',person.speaking && !person.muted);
+      entry.item.classList.toggle('call-muted',person.muted);
+      if (entry.muted !== person.muted) {
+        entry.muted = person.muted;
+        entry.badge.replaceChildren(iconNode(person.muted ? 'mic-off' : 'mic'));
+      }
+      const signal = person.muted ? 'No mudo' : person.speaking ? 'Falando' : person.quality === 'poor' ? 'Conexão instável' : 'Microfone ligado';
+      if (entry.signal.textContent !== signal) entry.signal.textContent = signal;
+      setVoice(entry,person.level,person.speaking && !person.muted);
+    }
+    loadPortraits(people);
+  }
   function renderState({connection,canPlay,mic,sharing,filtering,participants}) {
     if (disposed) return;
     const connected = connection === 'connected';
     const busy = connection !== 'disconnected';
-    find('connection').textContent = connected ? 'Conectado' : connection === 'reconnecting' ? 'Reconectando…'
+    const connectionLabel = connected ? 'Ao vivo · '+participants.length : connection === 'reconnecting' ? 'Reconectando…'
       : busy ? 'Conectando…' : 'Fora da chamada';
+    if (find('connection').textContent !== connectionLabel) find('connection').textContent = connectionLabel;
+    hud.dataset.connected = String(connected);
+    hud.dataset.sharing = String(Boolean(media.querySelector('.call-screen')));
+    waiting.hidden = participants.length > 0;
     join.hidden = busy;
-    join.disabled = !available;
+    join.disabled = !available || pendingControls.has('join');
     preferences.hidden = !connected;
     find('leave').hidden = !busy;
     for (const control of ['mic','screen','noise']) find(control).hidden = !connected;
-    find('mic').textContent = mic ? 'Silenciar microfone' : 'Ativar microfone';
-    find('screen').textContent = sharing ? 'Parar compartilhamento' : 'Compartilhar tela';
-    find('screen').disabled = !navigator.mediaDevices?.getDisplayMedia;
+    labelControl(find('mic'),mic ? 'Silenciar microfone' : 'Ativar microfone',mic ? 'mic' : 'mic-off');
+    labelControl(find('screen'),sharing ? 'Parar compartilhamento' : 'Compartilhar tela','monitor-up');
+    find('screen').disabled = !navigator.mediaDevices?.getDisplayMedia || pendingControls.has('screen');
+    find('mic').setAttribute('aria-pressed',String(mic));
+    find('screen').setAttribute('aria-pressed',String(sharing));
     find('noise').setAttribute('aria-pressed',String(filtering));
     find('sound').hidden = !connected || canPlay;
-    const key = JSON.stringify(participants);
-    if (key === rosterKey) return;
-    rosterKey = key;
-    roster.replaceChildren(...participants.map(person => {
-      const item = dom('li',person.speaking ? 'call-speaking' : '');
-      const signal = {excellent:'Conexão excelente',good:'Conexão boa',poor:'Conexão instável',lost:'Conexão perdida'}[person.quality];
-      item.append(dom('strong','',person.name),dom('small','meta',person.muted ? 'Microfone desligado' : person.speaking ? 'Falando' : 'Microfone ligado'));
-      if (signal) item.append(dom('small','meta',signal));
-      return item;
-    }));
+    renderRoster(participants);
   }
   async function refreshDevices() {
     const devices = find('devices');
@@ -84,11 +179,12 @@ export function mountCalls(root,client,access,userId) {
     const button = find(control);
     button.onclick = async () => {
       if (button.disabled) return;
+      pendingControls.add(control);
       button.disabled = true;
       feedback.textContent = '';
       try { await action(); }
       catch (error) { report(error); }
-      finally { button.disabled = control === 'join' && !available; }
+      finally { pendingControls.delete(control); button.disabled = control === 'join' && !available; }
     };
   }
   bind('join',async () => {
@@ -96,7 +192,13 @@ export function mountCalls(root,client,access,userId) {
     const {createCall} = await import('./editor-assets/call-media.js');
     if (disposed) return;
     call?.close();
-    const active = createCall(media, state => { if (call === active) renderState(state); });
+    const active = createCall(media,state => { if (call === active) renderState(state); },people => {
+      if (disposed || call !== active) return;
+      for (const person of people) {
+        const entry = participantsById.get(person.identity);
+        if (entry) setVoice(entry,person.level,person.speaking);
+      }
+    });
     call = active;
     try { await call.join(ticket.url,ticket.token); }
     catch (error) { active.close(); throw error; }

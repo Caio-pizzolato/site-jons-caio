@@ -8,6 +8,7 @@ file-json file-lock file-plus file-spreadsheet file-text file-video folder folde
 folder-plus gamepad-2 git-branch highlighter house image images layers library list-checks list-minus
 message-circle notebook-pen panel-left paperclip pencil play plus presentation redo-2 save search send
 settings sliders-horizontal square square-check terminal timer trash-2 undo-2 upload users x
+headphones maximize mic mic-off monitor-up phone-call phone-off volume-2
 `.trim().split(/\s+/);
 
 const root = 'node_modules/lucide-static';

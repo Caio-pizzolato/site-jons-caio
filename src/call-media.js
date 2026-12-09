@@ -1,48 +1,108 @@
 import { Room, RoomEvent, ScreenSharePresets, Track } from 'livekit-client';
 
-export function createCall(media,update) {
+export function createCall(media,update,updateLevels) {
   const room = new Room({
     adaptiveStream:true,dynacast:true,
     audioCaptureDefaults:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},
     publishDefaults:{screenShareEncoding:ScreenSharePresets.h1080fps15.encoding}
   });
   const elements = new Map();
-  let microphone, processor, filtering = false, closed = false;
+  const analyzers = new Map();
+  let microphone, processor, filtering = false, closed = false, meter, audioContext;
+  const people = () => [room.localParticipant,...room.remoteParticipants.values()];
+  function unlockMeters() {
+    if (closed) return;
+    try {
+      audioContext ??= new AudioContext();
+      if (audioContext.state === 'suspended') void audioContext.resume().catch(() => {});
+    } catch {}
+  }
+  function unmonitor(id) {
+    const entry = analyzers.get(id);
+    entry?.source.disconnect();
+    entry?.analyzer.disconnect();
+    analyzers.delete(id);
+  }
+  function monitor(person,track) {
+    if (!person?.identity || !track?.mediaStreamTrack || track.source !== Track.Source.Microphone || !audioContext) return;
+    const streamTrack = track.mediaStreamTrack;
+    if (analyzers.get(person.identity)?.track === streamTrack) return;
+    unmonitor(person.identity);
+    try {
+      const source = audioContext.createMediaStreamSource(new MediaStream([streamTrack]));
+      const analyzer = audioContext.createAnalyser();
+      analyzer.fftSize = 256;
+      source.connect(analyzer);
+      analyzers.set(person.identity,{track:streamTrack,source,analyzer,samples:new Float32Array(analyzer.fftSize)});
+    } catch {}
+  }
+  function meterLevel(person) {
+    const fallback = Number(person.audioLevel) || 0;
+    const entry = analyzers.get(person.identity);
+    if (!entry || audioContext.state !== 'running') return fallback;
+    entry.analyzer.getFloatTimeDomainData(entry.samples);
+    const rms = Math.sqrt(entry.samples.reduce((energy,sample) => energy+sample*sample,0)/entry.samples.length);
+    return Math.max(fallback,Math.min(1,rms*3.5));
+  }
   const state = () => update({
     connection:room.state,canPlay:room.canPlaybackAudio,mic:room.localParticipant.isMicrophoneEnabled,
     sharing:room.localParticipant.isScreenShareEnabled,filtering,
-    participants:room.state === 'disconnected' ? [] : [room.localParticipant,...room.remoteParticipants.values()].map(person => ({
-      name:person.name || 'Participante',speaking:person.isSpeaking,muted:!person.isMicrophoneEnabled,
+    participants:room.state === 'disconnected' ? [] : people().filter(person => person.identity).map(person => ({
+      id:person.identity,name:person.name || 'Participante',speaking:person.isSpeaking,
+      level:person.audioLevel,muted:!person.isMicrophoneEnabled,
       quality:person.connectionQuality
     }))
   });
-  function attach(track) {
+  function attach(track,person) {
     if (elements.has(track)) return;
     const element = track.attach();
     element.playsInline = true;
     if (track.kind === Track.Kind.Video) {
-      element.controls = true;
       element.autoplay = true;
       element.setAttribute('aria-label','Tela compartilhada');
+      const frame = document.createElement('figure');
+      frame.className = 'call-screen';
+      const caption = document.createElement('figcaption');
+      caption.textContent = person === room.localParticipant ? 'Sua tela' : 'Tela de '+(person?.name || 'participante');
+      const expand = document.createElement('button');
+      expand.type = 'button';
+      expand.className = 'button call-screen-expand';
+      expand.textContent = 'Tela cheia';
+      expand.hidden = !frame.requestFullscreen;
+      expand.addEventListener('click',() => {
+        const action = document.fullscreenElement === frame ? document.exitFullscreen() : frame.requestFullscreen();
+        void action.catch(() => {});
+      });
+      caption.append(expand);
+      frame.append(caption,element);
+      media.append(frame);
+      elements.set(track,{element,frame});
+    } else {
+      monitor(person,track);
+      element.hidden = true;
+      media.append(element);
+      elements.set(track,{element,frame:element});
     }
-    media.append(element);
-    elements.set(track,element);
+    state();
   }
   function detach(track) {
-    const element = elements.get(track);
-    if (!element) return;
+    const entry = elements.get(track);
+    if (!entry) return;
+    const {element,frame} = entry;
     track.detach(element);
-    element.remove();
+    for (const [id,analyzer] of analyzers) if (analyzer.track === track.mediaStreamTrack) unmonitor(id);
+    frame.remove();
     elements.delete(track);
+    state();
   }
   for (const event of [RoomEvent.ConnectionStateChanged,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,
     RoomEvent.ActiveSpeakersChanged,RoomEvent.TrackMuted,RoomEvent.TrackUnmuted,
     RoomEvent.ConnectionQualityChanged,RoomEvent.AudioPlaybackStatusChanged]) room.on(event,state);
-  room.on(RoomEvent.TrackSubscribed,attach).on(RoomEvent.TrackUnsubscribed,detach);
+  room.on(RoomEvent.TrackSubscribed,(track,_publication,person) => attach(track,person)).on(RoomEvent.TrackUnsubscribed,detach);
   room.on(RoomEvent.LocalTrackPublished,publication => {
     if (publication.source === Track.Source.ScreenShare && publication.track) {
-      attach(publication.track);
-      elements.get(publication.track).muted = true;
+      attach(publication.track,room.localParticipant);
+      elements.get(publication.track).element.muted = true;
     }
     state();
   });
@@ -53,23 +113,34 @@ export function createCall(media,update) {
     state();
   });
   room.on(RoomEvent.Disconnected,() => {
+    clearInterval(meter);
+    meter = undefined;
     microphone = processor = undefined;
     filtering = false;
     for (const track of elements.keys()) detach(track);
+    for (const id of analyzers.keys()) unmonitor(id);
     state();
   });
   return {
     async join(url,token) {
+      unlockMeters();
       await room.connect(url,token);
       if (closed) await room.disconnect();
+      else if (!meter) meter = setInterval(() => {
+        if (!document.hidden && room.state === 'connected') updateLevels(people().map(person => ({
+          identity:person.identity,level:meterLevel(person),speaking:person.isSpeaking && person.isMicrophoneEnabled
+        })));
+      },80);
     },
     leave:() => room.disconnect(),
     async toggleMic() {
+      unlockMeters();
       if (room.localParticipant.isMicrophoneEnabled) {
         await room.localParticipant.setMicrophoneEnabled(false);
       } else {
         const publication = await room.localParticipant.setMicrophoneEnabled(true);
         microphone = publication?.track;
+        monitor(room.localParticipant,microphone);
       }
       state();
     },
@@ -94,8 +165,14 @@ export function createCall(media,update) {
       filtering = processor.isEnabled();
       state();
     },
-    enableSound:() => room.startAudio(),
+    enableSound() { unlockMeters(); return room.startAudio(); },
     chooseMic:id => room.switchActiveDevice('audioinput',id),
-    close() { closed = true; void room.disconnect().catch(() => {}); }
+    close() {
+      closed = true;
+      clearInterval(meter);
+      for (const id of analyzers.keys()) unmonitor(id);
+      if (audioContext) void audioContext.close().catch(() => {});
+      void room.disconnect().catch(() => {});
+    }
   };
 }
