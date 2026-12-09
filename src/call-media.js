@@ -117,6 +117,10 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       title.className = 'call-screen-name';
       title.textContent = person === room.localParticipant ? 'Sua tela' : 'Tela de '+(person?.name || 'participante');
       title.title = title.textContent;
+      element.addEventListener('resize',() => {
+        const {videoWidth,videoHeight} = element;
+        title.title = videoWidth && videoHeight ? title.textContent+' · '+videoWidth+' × '+videoHeight : title.textContent;
+      });
       const expand = document.createElement('button');
       expand.type = 'button';
       expand.className = 'button call-screen-expand';
@@ -251,7 +255,7 @@ export function createCall(media,update,updateLevels,cue = () => {},updateNetwor
       const participant = room.localParticipant;
       await participant.setScreenShareEnabled(!participant.isScreenShareEnabled,{
         audio:withAudio,systemAudio:withAudio ? 'include' : 'exclude',
-        resolution:screenSharePreset.resolution,contentHint:'motion'
+        resolution:screenSharePreset.resolution,contentHint:'detail'
       });
       return {sharing:participant.isScreenShareEnabled,audio:Boolean(participant.getTrackPublication(Track.Source.ScreenShareAudio)?.track)};
     },
