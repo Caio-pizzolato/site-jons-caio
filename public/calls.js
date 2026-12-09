@@ -52,6 +52,9 @@ export function mountCalls(root,client,access,userId) {
   const profiles = new Map();
   const pendingProfiles = new Set();
   const pendingControls = new Set();
+  let localPing = null;
+  const pingQuality = ping => ping === null ? 'unknown' : ping <= 120 ? 'good' : ping <= 240 ? 'fair' : 'poor';
+  const connectionLabels = {unknown:'Qualidade da conexão indisponível',good:'Conexão boa',fair:'Conexão regular',poor:'Conexão instável'};
   async function api(action,extra={}) {
     const {data,error} = await client.auth.getSession();
     if (error || data.session?.user.id !== userId) throw Error('Entre novamente no Estúdio.');
@@ -143,9 +146,15 @@ export function mountCalls(root,client,access,userId) {
         avatar.append(ripples,spectrum,picture,badge);
         const name = dom('strong','call-name');
         const signal = dom('small','call-person-state');
-        item.append(avatar,name,signal);
+        const network = dom('span','call-network call-person-network');
+        network.setAttribute('role','img');
+        const bars = dom('span','call-network-bars');
+        bars.setAttribute('aria-hidden','true');
+        bars.append(dom('i'),dom('i'),dom('i'),dom('i'));
+        network.append(bars);
+        item.append(avatar,network,name,signal);
         roster.append(item);
-        entry = {id:person.id,item,picture,name,badge,signal,spectrum};
+        entry = {id:person.id,item,picture,name,badge,signal,spectrum,network};
         participantsById.set(person.id,entry);
       }
       entry.displayName = person.name;
@@ -153,6 +162,9 @@ export function mountCalls(root,client,access,userId) {
       entry.item.classList.toggle('call-speaking',person.speaking && !person.muted);
       entry.item.classList.toggle('call-muted',person.muted);
       entry.badge.hidden = preview;
+      entry.network.hidden = preview;
+      const quality = {excellent:'good',good:'fair',poor:'poor',lost:'poor'}[person.quality] || 'unknown';
+      paintPersonNetwork(entry,quality);
       if (entry.muted !== person.muted) {
         entry.muted = person.muted;
         entry.badge.replaceChildren(iconNode(person.muted ? 'mic-off' : 'mic'));
@@ -163,9 +175,21 @@ export function mountCalls(root,client,access,userId) {
     }
     loadPortraits(people);
   }
+  function paintPersonNetwork(entry,quality) {
+    const ownPing = entry.id === userId ? localPing : null;
+    if (ownPing !== null) quality = pingQuality(ownPing);
+    const label = connectionLabels[quality]+(ownPing === null ? '' : ' · '+ownPing+' ms');
+    if (entry.network.title === label) return;
+    entry.network.dataset.quality = quality;
+    entry.network.title = label;
+    entry.network.setAttribute('aria-label',label);
+  }
   function renderNetwork(ping) {
+    localPing = ping;
+    const own = participantsById.get(userId);
+    if (own) paintPersonNetwork(own,pingQuality(ping));
     const indicator = find('network');
-    const quality = ping === null ? 'unknown' : ping <= 120 ? 'good' : ping <= 240 ? 'fair' : 'poor';
+    const quality = pingQuality(ping);
     const label = {unknown:'Medindo a latência',good:'Conexão boa',fair:'Conexão regular',poor:'Latência alta'}[quality];
     const reading = ping === null ? '— ms' : ping+' ms';
     indicator.dataset.quality = quality;

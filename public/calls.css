@@ -34,6 +34,8 @@
 .call-network[data-quality=good] i,
 .call-network[data-quality=fair] i:nth-child(-n+2),
 .call-network[data-quality=poor] i:first-child{opacity:1}
+.call-person-network{height:12px;margin:-4px 0 2px}
+.call-person-network .call-network-bars{scale:.78;transform-origin:center}
 .call-hud:is([data-connected=true],[data-preview=true]) .call-connection::before{background:#fff;box-shadow:0 0 10px #ffffff78}
 .call-stage{
   position:relative;isolation:isolate;overflow:hidden;display:grid;align-content:center;justify-items:center;gap:22px;
@@ -135,6 +137,7 @@
 @media(prefers-reduced-motion:no-preference){
   .call-hud,.call-participant,.call-screen{animation:call-arrive .4s cubic-bezier(.2,.7,.25,1.05) both}
   .call-avatar{animation:call-float 5s var(--float-delay,0s) ease-in-out infinite;transition:box-shadow .13s ease,border-color .16s ease}
+  .call-person-network{animation:call-float 5s var(--float-delay,0s) ease-in-out infinite}
   .call-avatar::before{transition:opacity .13s,scale .13s}
   .call-spectrum{transition:opacity .18s}
   .call-spectrum i{transition:height .12s ease-out,margin-top .12s ease-out}
