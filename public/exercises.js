@@ -2,6 +2,8 @@ import { checked, dom, labelButton, wireForm } from './tool-ui.js';
 import { icon, iconNode } from './icons.js';
 
 const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+const collectionKey = item => item.sourceTitle ? JSON.stringify([item.author,item.sourceTitle]) : '';
+const questionCount = count => count + (count === 1 ? ' exercício' : ' exercícios');
 
 export function mountExercises(root,client,{own,examples,showCards,createExercise,loadAll,state,onFolderRemoved}) {
   root.classList.add('exercise-workspace');
@@ -18,6 +20,7 @@ export function mountExercises(root,client,{own,examples,showCards,createExercis
       <select data-exercise-area aria-label="Área"><option value="">Todas as áreas</option><option>Faculdade</option><option>Estudo pessoal</option></select>
     </div>
     <div class="exercise-folders" data-folders></div>
+    <div class="exercise-folder-grid" data-folder-grid aria-label="Pastas de exercícios" hidden></div>
     <form class="exercise-folder-form" data-folder-form hidden>
       <label>Nome da pasta<input name="name" required maxlength="80"></label>
       <button class="button primary" type="submit">Criar pasta</button>
@@ -29,6 +32,7 @@ export function mountExercises(root,client,{own,examples,showCards,createExercis
   const find = selector => root.querySelector(selector);
   const form = find('[data-folder-form]');
   const folders = find('[data-folders]');
+  const folderGrid = find('[data-folder-grid]');
   const status = find('[data-exercise-status]');
   const list = find('[data-exercise-list]');
   const pagination = find('[data-exercise-pages]');
@@ -47,15 +51,21 @@ export function mountExercises(root,client,{own,examples,showCards,createExercis
       tab.classList.toggle('primary',selected);
     }
     form.hidden = true;
-    folders.hidden = isPublic;
-    if (!isPublic) drawFolders();
     const query = normalize(search.value.trim());
     const source = isPublic ? [...(publicItems || []),...examples] : own();
-    const filtered = source.filter(item =>
-      (!area.value || item.scope === area.value) &&
-      normalize([item.title,item.subject,item.author || ''].join(' ')).includes(query) &&
-      (isPublic || state.folder === 'all' || (item.exerciseFolderId || '') === state.folder)
-    );
+    const folderNames = new Map(available.map(folder => [folder.id,folder.name]));
+    const matching = source.filter(item => (!area.value || item.scope === area.value) &&
+      normalize([item.title,item.subject,item.sourceTitle || '',item.author || '',
+        isPublic ? '' : folderNames.get(item.exerciseFolderId) || ''].join(' ')).includes(query));
+    const groups = isPublic ? publicGroups(publicItems || []) : available.map(folder => ({...folder,
+      entries:source.filter(item => item.exerciseFolderId === folder.id)}));
+    const selected = groups.find(folder => folder.id === (isPublic ? state.publicFolder : state.folder));
+    drawFolders(isPublic,selected);
+    const groupKey = item => isPublic ? collectionKey(item) : item.exerciseFolderId || '';
+    const visible = new Set(matching.map(item => groupKey(item)));
+    drawFolderCards(selected ? [] : groups.filter(folder => (!query && !area.value) ||
+      visible.has(folder.id) || (query && normalize(folder.name).includes(query))),isPublic);
+    const filtered = matching.filter(item => selected ? groupKey(item) === selected.id : !groupKey(item));
     status.textContent = isPublic && loading ? 'Carregando exercícios públicos…' : '';
     const count = Math.max(1,Math.ceil(filtered.length/pageSize));
     state.page = Math.min(state.page || 1,count);
@@ -69,26 +79,59 @@ export function mountExercises(root,client,{own,examples,showCards,createExercis
       previous.disabled = state.page === 1;
       const next = labelButton('Próxima',() => go(state.page+1));
       next.disabled = state.page === count;
-      pagination.append(previous,dom('span','','Página '+state.page+' de '+count+' · '+filtered.length+' exercícios'),next);
+      pagination.append(previous,dom('span','','Página '+state.page+' de '+count+' · '+questionCount(filtered.length)),next);
     }
-    if (!filtered.length && !loading) list.querySelector('.empty').textContent =
+    list.hidden = !filtered.length && (!folderGrid.hidden || loading);
+    if (!filtered.length && !loading && !list.hidden) list.querySelector('.empty').textContent =
       isPublic ? 'Nenhum exercício público encontrado.' : 'Nenhum exercício nesta seleção.';
   }
 
-  function drawFolders() {
-    folders.replaceChildren();
-    const choices = [['all','Todas as pastas'],['','Sem pasta'],...available.map(folder => [folder.id,folder.name])];
-    for (const [id,name] of choices) {
-      const button = labelButton(name,() => { state.folder = id; state.page = 1; render(); });
-      button.prepend(iconNode(id === 'all' ? 'layers' : 'folder'));
-      button.setAttribute('aria-pressed',String(state.folder === id));
-      if (state.folder === id) button.classList.add('primary');
-      folders.append(button);
+  function publicGroups(entries) {
+    const all = new Map();
+    for (const item of entries) {
+      const id = collectionKey(item);
+      if (!id) continue;
+      if (!all.has(id)) all.set(id,{id,name:item.sourceTitle,author:item.author,entries:[]});
+      all.get(id).entries.push(item);
     }
+    return [...all.values()].sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+  }
+
+  function selectFolder(isPublic,id) {
+    if (isPublic) state.publicFolder = id;
+    else state.folder = id;
+    state.page = 1;
+    render();
+  }
+
+  function drawFolderCards(groups,isPublic) {
+    folderGrid.replaceChildren();
+    folderGrid.hidden = groups.length === 0;
+    for (const group of groups) {
+      const button = labelButton('',() => selectFolder(isPublic,group.id),'exercise-folder-card');
+      const art = dom('span','exercise-folder-icon');
+      art.append(iconNode('folder'));
+      const copy = dom('span','exercise-folder-copy');
+      const detail = questionCount(group.entries.length)+(group.author ? ' · @'+group.author : '');
+      copy.append(dom('strong','',group.name),dom('small','',detail));
+      button.append(art,copy,iconNode('chevron-right'));
+      folderGrid.append(button);
+    }
+  }
+
+  function drawFolders(isPublic,selected) {
+    folders.replaceChildren();
+    folders.hidden = isPublic && !selected;
+    if (selected) {
+      const back = labelButton('Pastas de exercícios',() => selectFolder(isPublic,''));
+      back.prepend(iconNode('arrow-left'));
+      const title = dom('h2','exercise-folder-title',selected.name);
+      folders.append(back,title);
+    }
+    if (isPublic) return;
     const add = labelButton('Nova pasta',() => { form.hidden = false; form.elements.name.focus(); });
     add.prepend(iconNode('folder-plus'));
     folders.append(add);
-    const selected = available.find(folder => folder.id === state.folder);
     if (selected) {
       const remove = labelButton('Excluir pasta',async () => {
         if (!confirm('Excluir a pasta “'+selected.name+'”? Os exercícios ficarão em Sem pasta.')) return;
@@ -158,7 +201,7 @@ export function mountExercises(root,client,{own,examples,showCards,createExercis
       const known = new Map(rows.map(folder => [folder.id,folder]));
       for (const folder of available) known.set(folder.id,folder);
       available = [...known.values()].sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
-      if (state.folder && state.folder !== 'all' && !known.has(state.folder)) state.folder = 'all';
+      if (state.folder && !known.has(state.folder)) state.folder = '';
       if (state.tab === 'mine' && form.hidden) render();
     }).catch(error => { if (!disposed) status.textContent = error.message; });
   return () => { disposed = true; root.classList.remove('exercise-workspace'); };

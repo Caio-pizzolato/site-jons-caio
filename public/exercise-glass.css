@@ -26,3 +26,15 @@
 .exercise-glass-dialog textarea{resize:vertical}
 .exercise-pagination{display:flex;justify-content:center;align-items:center;gap:9px;margin:6px 0 20px}
 .exercise-pagination span{font-size:.82rem;color:var(--muted)}
+
+.exercise-folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px;padding:1px 0 6px}
+.exercise-folder-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:13px;align-items:center;text-align:left;min-height:90px;padding:14px;border:1px solid #f6e8ff26;border-radius:13px;background:radial-gradient(ellipse at 95% 0%,#ba9bf526,transparent 64%),linear-gradient(142deg,#19171e,#09090c);box-shadow:inset 0 1px #ffffff0e,0 10px 32px #0004;color:#f4eff8}
+.exercise-folder-card:hover,.exercise-folder-card:focus-visible{border-color:#b395e4;background:radial-gradient(ellipse at 95% 0%,#bb93fa33,transparent 64%),linear-gradient(142deg,#241d2d,#0b0a10)}
+.exercise-folder-icon{display:grid;place-items:center;width:47px;height:47px;border:1px solid #ae92d955;border-radius:10px;background:linear-gradient(155deg,#7251a43b,#20172d);color:#e2ccff}
+.exercise-folder-icon>.site-icon{width:24px;height:24px;filter:drop-shadow(0 1px 5px #ad84f450)}
+.exercise-folder-card>.site-icon{width:16px;height:16px;color:#bc9fd8}
+.exercise-folder-copy{display:grid;gap:4px;min-width:0}
+.exercise-folder-copy strong,.exercise-folder-title{font-family:Georgia,"Times New Roman",serif;line-height:1.2;overflow-wrap:anywhere}
+.exercise-folder-copy strong{font-size:1.22rem;letter-spacing:-.025em}
+.exercise-folder-copy small{color:#c7bdcf;font-size:.76rem}
+.exercise-folder-title{font-size:1.3rem;margin:0 4px;flex:1}

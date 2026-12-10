@@ -32,7 +32,7 @@ const filters = {search:'',scope:'',favorites:'',sort:'',tag:''};
 let items = [];
 let shelves = [];
 let libraryFilter = 'all';
-const exerciseState = {tab:'public',folder:'all',search:'',area:'',page:1};
+const exerciseState = {tab:'public',folder:'',publicFolder:'',search:'',area:'',page:1};
 let movedBookId;
 const movingBooks = new Set();
 let scores = [];
