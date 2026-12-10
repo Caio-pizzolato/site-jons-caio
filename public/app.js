@@ -255,7 +255,9 @@ function render() {
   }
   const entries = page === 'biblioteca' ? books : allItems();
   if (page === 'inicio') {
-    const stats = [[entries.length,'Materiais','library',''],[new Set(entries.map(item => item.subject)).size,'Matérias','book','peach'],[entries.filter(item => item.type === 'exercicio' && solved[item.id] === item.answer).length,'Exercícios acertados','check','mint']];
+    const correctAnswers = entries.filter(item => item.type === 'exercicio' &&
+      Number.isInteger(item.answer) && Object.hasOwn(solved,item.id) && solved[item.id] === item.answer).length;
+    const stats = [[entries.length,'Materiais','library',''],[new Set(entries.map(item => item.subject)).size,'Matérias','book','peach'],[correctAnswers,'Exercícios acertados','check','mint']];
     view.innerHTML = '<section class="hero"><div class="hero-copy"><h1>Seu espaço de estudos</h1><p>Da faculdade aos estudos por conta própria. Encontre seus materiais, faça exercícios e monte seus próprios livros.</p><a class="button primary" href="#biblioteca">Abrir biblioteca</a></div></section><div class="stats">' + stats.map(([count,label,symbol,tone]) => '<div class="stat"><span class="tile ' + tone + '">' + icon(symbol) + '</span><div><strong>' + count + '</strong><small>' + label + '</small></div></div>').join('') + '</div><section><div class="section-heading"><div><h2>Meus livros</h2><p>' + (books.length ? 'Livros adicionados recentemente.' : 'Crie seu primeiro livro ou veja os guias de estudo.') + '</p></div><a class="button" href="#biblioteca">Ver tudo</a></div><div class="grid" id="cards"></div></section>';
     $('#cards').closest('section').insertAdjacentHTML('beforebegin','<div class="quick-links"><a class="card" href="#cartoes"><span class="tile mint">' + icon('calendar') + '</span><strong>Cartões de revisão</strong><small>Revise por assunto</small></a><a class="card" href="#codigo"><span class="tile peach">' + icon('code') + '</span><strong>Estúdio de código</strong><small>Projetos e arquivos compartilhados</small></a></div>');
     const scene = document.createElement('div');
