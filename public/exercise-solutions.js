@@ -1,5 +1,6 @@
 import { checked, dom, labelButton } from './tool-ui.js';
 import { iconNode } from './icons.js';
+import { renderExerciseSteps } from './exercise-steps.js';
 import { validBookImage } from './book-media.js';
 
 export function mountExerciseSolution(root,client,item) {
@@ -15,17 +16,21 @@ export function mountExerciseSolution(root,client,item) {
     try {
       const result = item.remoteExercise ? checked(await client.rpc('read_public_exercise_solution',{exercise:item.id})) : item;
       if (!result) throw Error('Este exercício não está mais público.');
-      const title = dom('h3','','Gabarito comentado');
-      const commentary = dom('p','exercise-solution-text',result.explanation || 'Gabarito indisponível.');
-      const option = item.options?.[result.answer];
-      panel.replaceChildren(title);
-      if (option) panel.append(dom('p','exercise-answer-key','Resposta correta: '+option));
-      panel.append(commentary);
-      loaded = true;
+      show(result);
     } catch (error) { panel.textContent = error.message || 'Não foi possível abrir o gabarito.'; }
     finally { button.disabled = false; }
   },'button exercise-solution-toggle');
-  button.setAttribute('aria-expanded','false');
+  button.type = 'button';
+  function show(result) {
+    const title = dom('h3','','Gabarito comentado');
+    const commentary = renderExerciseSteps(result.explanation);
+    const option = item.options?.[result.answer];
+    panel.replaceChildren(title);
+    if (option) panel.append(dom('p','exercise-answer-key','Resposta correta: '+option));
+    panel.append(commentary);
+    loaded = true;
+    display(true);
+  }
   function display(show) {
     button.setAttribute('aria-expanded',String(show));
     button.replaceChildren(iconNode('eye'),show ? 'Ocultar gabarito' : 'Ver gabarito comentado');
@@ -33,6 +38,7 @@ export function mountExerciseSolution(root,client,item) {
   }
   display(false);
   root.append(button,panel);
+  return show;
 }
 
 export async function showExerciseIllustrations(root,client,item) {

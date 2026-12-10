@@ -37,6 +37,7 @@ let movedBookId;
 const movingBooks = new Set();
 let scores = [];
 let solved = {};
+let resolved = new Set();
 let client, session, profile, synced = false, disposeView;
 let callAccess;
 let loading = configured;
@@ -61,7 +62,7 @@ function syncStudyClock() {
 }
 
 function open(title, body) {
-  dialog.classList.remove('book-reading-dialog','exercise-glass-dialog');
+  dialog.classList.remove('book-reading-dialog','exercise-glass-dialog','exercise-resolved');
   content.innerHTML = '<div class="dialog-header"><h2 id="dialog-title">' + safe(title) + '</h2><button class="button close" type="button" id="close" aria-label="Fechar">' + icon('x') + '</button></div>' + body;
   $('#close').onclick = () => dialog.close();
   if (!dialog.open) dialog.showModal();
@@ -74,6 +75,54 @@ function card(item) {
   const book = item.type === 'livro';
   const art = book ? '<div class="book-card-art">'+bookCover(item).outerHTML+'</div>' : '<span class="tile ' + tone + '">' + icon(symbol) + '</span>';
   return '<article class="card' + (book ? ' book-card' : '') + '"><div class="card-top">' + art + '<span class="badge">' + (item.favorite ? '★ · ' : '') + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + (exerciseLabel ? ' · '+safe(exerciseLabel) : '') + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button>' + (book && items.includes(item) ? '<button class="button book-card-edit" data-edit-book="'+safe(item.id)+'">Editar</button>' : '') + '</article>';
+}
+
+function paintExerciseProgress(button) {
+  const marked = resolved.has(button.dataset.exerciseProgress);
+  button.setAttribute('aria-pressed',String(marked));
+  button.textContent = marked ? 'Resolvido' : 'Marcar como resolvido';
+  button.title = marked ? 'Desmarcar como resolvido' : 'Marcar como resolvido';
+  button.closest('.exercise-glass,.exercise-glass-dialog')?.classList.toggle('exercise-resolved',marked);
+}
+
+function syncExerciseProgress(id) {
+  for (const button of document.querySelectorAll('[data-exercise-progress]')) {
+    if (button.dataset.exerciseProgress === id) paintExerciseProgress(button);
+  }
+}
+
+function mountExerciseProgress(root,item) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'button exercise-progress';
+  button.dataset.exerciseProgress = item.id;
+  const status = document.createElement('span');
+  status.className = 'exercise-progress-status';
+  status.setAttribute('role','status');
+  root.append(button,status);
+  paintExerciseProgress(button);
+  button.onclick = async () => {
+    const userId = session?.user.id;
+    if (!userId) return;
+    const marked = !resolved.has(item.id);
+    button.disabled = true;
+    status.textContent = '';
+    try {
+      const {error} = await client.from('personal_answers').upsert(
+        {user_id:userId,exercise_id:item.id,resolved:marked},
+        {onConflict:'user_id,exercise_id'}
+      );
+      if (error) throw error;
+      if (session?.user.id !== userId) return;
+      if (marked) resolved.add(item.id);
+      else resolved.delete(item.id);
+      syncExerciseProgress(item.id);
+    } catch {
+      status.textContent = 'Não foi possível salvar o progresso. Tente novamente.';
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 
 function showExerciseCards(target,entries) {
@@ -92,6 +141,7 @@ function showExerciseCards(target,entries) {
       source.textContent = item.sourceTitle;
       controls.before(source);
     }
+    mountExerciseProgress(controls,item);
     mountExerciseSolution(controls,client,item);
   });
 }
@@ -475,7 +525,7 @@ function showItem(item) {
         : '<fieldset><legend>Escolha uma alternativa</legend>' + item.options.map((option,index) =>
           '<label class="option"><input required type="radio" name="option" value="'+index+'"'+(solved[item.id] === index ? ' checked' : '')+'>'+safe(option)+'</label>'
         ).join('')+'</fieldset>')+
-      '<div class="actions"><button class="button primary" type="submit">'+(openQuestion ? 'Marcar como respondido' : 'Conferir resposta')+'</button></div>'+
+      '<div class="actions">'+(openQuestion ? '' : '<button class="button primary" type="submit">Conferir resposta</button>')+'</div>'+
       '<p class="feedback" id="feedback" role="status" hidden></p></form>';
   } else if (item.type === 'livro') {
     body = '';
@@ -493,10 +543,12 @@ function showItem(item) {
     dialog.classList.add('exercise-glass-dialog');
     const form = $('#answer');
     const openQuestion = item.questionStyle === 'open';
-    mountExerciseSolution($('.actions',form),client,item);
+    mountExerciseProgress($('.actions',form),item);
+    const showSolution = mountExerciseSolution($('.actions',form),client,item);
     void showExerciseIllustrations($('#exercise-question'),client,item).catch(() => {});
     form.onsubmit = event => runForm(event,async () => {
-      const answer = openQuestion ? 0 : Number(new FormData(event.currentTarget).get('option'));
+      if (openQuestion) return;
+      const answer = Number(new FormData(event.currentTarget).get('option'));
       const feedback = $('#feedback',form);
       feedback.hidden = false;
       let result = item;
@@ -505,12 +557,14 @@ function showItem(item) {
         if (error) throw error;
         result = data;
       } else {
-        const {error} = await client.from('personal_answers').upsert({exercise_id:item.id,answer});
+        const {error} = await client.from('personal_answers').upsert({exercise_id:item.id,answer,resolved:true});
         if (error) throw error;
       }
       solved = {...solved,[item.id]:answer};
-      feedback.textContent = openQuestion ? 'Exercício marcado como respondido.'
-        : (answer === result.answer ? 'Resposta certa! ' : 'Resposta correta: '+item.options[result.answer]+'. ') + result.explanation;
+      resolved.add(item.id);
+      syncExerciseProgress(item.id);
+      feedback.textContent = answer === result.answer ? 'Resposta certa!' : 'Confira a resposta correta no gabarito.';
+      showSolution(result);
       if (currentRoute() === 'inicio') render();
     });
   }
@@ -863,7 +917,7 @@ async function refresh() {
   const [materials, ranking, answers, portraits, savedShelves] = await Promise.all([
     queryAll(() => client.from('personal_materials').select('payload,public_book,shelf_id,public_exercise,exercise_folder_id').eq('user_id',session.user.id).order('created_at',{ascending:false}).order('id')),
     client.from('personal_ranking').select('user_id,name,score').order('score',{ascending:false}).limit(10),
-    queryAll(() => client.from('personal_answers').select('exercise_id,answer').order('exercise_id')),
+    queryAll(() => client.from('personal_answers').select('exercise_id,answer,resolved').order('exercise_id')),
     queryAll(() => client.from('flight_profiles').select(fields).eq('appears_in_flight',true).order('user_id')),
     queryAll(() => client.from('book_shelves').select('id,name').eq('user_id',session.user.id).order('name').order('id'))
   ]);
@@ -872,6 +926,7 @@ async function refresh() {
   shelves = savedShelves;
   scores = ranking.data;
   solved = Object.fromEntries(answers.map(row => [row.exercise_id,row.answer]));
+  resolved = new Set(answers.filter(row => row.resolved).map(row => row.exercise_id));
   flightIds = portraits.map(row => row.user_id).join(',');
   setPortraits(portraits);
   synced = true;
@@ -977,6 +1032,7 @@ function account(signingUp = false) {
       libraryFilter = 'all';
       scores = [];
       solved = {};
+      resolved = new Set();
       setPortraits(null);
       dialog.close();
       render();
@@ -1023,6 +1079,7 @@ if (configured) {
         libraryFilter = 'all';
         scores = [];
         solved = {};
+        resolved = new Set();
         setPortraits(null);
         activeBookEditor?.close(true);
         dialog.close();

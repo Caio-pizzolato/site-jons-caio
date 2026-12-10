@@ -38,3 +38,30 @@
 .exercise-folder-copy strong{font-size:1.22rem;letter-spacing:-.025em}
 .exercise-folder-copy small{color:#c7bdcf;font-size:.76rem}
 .exercise-folder-title{font-size:1.3rem;margin:0 4px;flex:1}
+
+.exercise-solution .solution-steps{display:grid;gap:8px}
+.solution-step{display:flex;align-items:flex-start;gap:9px;padding:clamp(9px,2vw,14px);border:1px solid #ad8ad52e;border-radius:9px;background:linear-gradient(140deg,#2b2236,#17151d)}
+.solution-step-number{flex:none;display:grid;place-items:center;min-width:1.65rem;height:1.65rem;border-radius:6px;background:#4a365e;color:#f2e5ff;font-size:.82rem;font-weight:700}
+.solution-step-content{display:grid;flex:1;min-width:0;gap:8px}
+.exercise-solution .solution-prose{margin:0;color:#eee3f5;line-height:1.65;overflow-wrap:anywhere}
+.solution-formula{display:flex;align-items:center;gap:9px;max-width:100%;overflow-x:auto;padding:5px 8px;border-radius:6px;background:#100d16;color:#f7edff;font:clamp(1rem,2.6vw,1.2rem)/1.35 Georgia,serif;font-variant-numeric:lining-nums tabular-nums}
+.solution-formula-label{flex:none}
+.solution-matrix-brackets{flex:none;position:relative;padding:1px 5px}
+.solution-matrix-brackets::before,.solution-matrix-brackets::after{content:"";position:absolute;inset-block:0;width:5px;border:1px solid #ceaaf1;pointer-events:none}
+.solution-matrix-brackets::before{left:0;border-right:0}
+.solution-matrix-brackets::after{right:0;border-left:0}
+.solution-matrix{width:auto;margin:0;border-collapse:separate;border-spacing:0}
+.solution-matrix td{padding:3px 7px;border:0;background:none;text-align:center}
+.solution-fraction{display:inline-grid;vertical-align:middle;max-width:11ch;line-height:1.2;color:#f6e5ff;text-align:center;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;padding:1px 2px}
+.solution-fraction>span:first-child{border-bottom:1px solid #c9a9e6;padding-bottom:2px}
+.solution-fraction>span:last-child{padding-top:2px}
+.solution-power,.solution-operator{color:#dfbaff;font-weight:650}
+.solution-original{margin:1px 0;color:#cbbbd9;font-size:.8rem}
+.solution-original summary{cursor:pointer;width:fit-content}
+.solution-original summary .site-icon{width:.85rem;height:.85rem;margin:0 4px;vertical-align:middle}
+.solution-original .exercise-solution-text{margin-top:7px}
+.exercise-glass.card.exercise-resolved,.exercise-glass-dialog.exercise-resolved{border-color:#68cfa466;background:radial-gradient(ellipse at 100% 0%,#51d39b26,transparent 62%),linear-gradient(142deg,#15241fef,#090d0bf6)}
+.exercise-glass.exercise-resolved .badge,.exercise-glass.exercise-resolved .tile,.exercise-progress[aria-pressed=true]{background:#153d2e;border-color:#68cfa466;color:#c3f5dc}
+.exercise-progress[aria-pressed=true]:hover{background:#21513e;border-color:#91dfb5}
+.exercise-progress-status{color:#ffc8c3;font-size:.8rem}
+.exercise-progress-status:empty{display:none}

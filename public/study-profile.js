@@ -43,10 +43,10 @@ function learningPanel(summary,own) {
   const exercises = Number(summary.exercises) || 0;
   const totals = dom('div','learning-totals');
   totals.append(stat('Livros na biblioteca','book-open',books.toLocaleString('pt-BR')),
-    stat('Exercícios respondidos','square-check',exercises.toLocaleString('pt-BR')));
+    stat('Exercícios resolvidos','square-check',exercises.toLocaleString('pt-BR')));
   panel.append(totals);
   const total = books+exercises;
-  if (!total) panel.append(dom('p','meta','Os temas aparecem quando houver livros ou exercícios respondidos.'));
+  if (!total) panel.append(dom('p','meta','Os temas aparecem quando houver livros ou exercícios resolvidos.'));
   else {
     const themes = [...summary.themes];
     const others = total-themes.reduce((sum,theme) => sum+Number(theme.count),0);
@@ -86,7 +86,7 @@ function learningPanel(summary,own) {
     }
     ring.style.background = 'conic-gradient('+slices.join(',')+')';
     chart.append(ring,legend);
-    panel.append(dom('p','meta','Principais temas dos livros e exercícios respondidos'),chart);
+    panel.append(dom('p','meta','Principais temas dos livros e exercícios resolvidos'),chart);
   }
   if (own && !summary.shared) panel.append(dom('p','meta','Este resumo está visível só para você.'));
   return panel;
