@@ -5,8 +5,8 @@ import { bookLink } from './book-content.js';
 
 const themes = {violet:'Violeta',ocean:'Oceano',forest:'Floresta',sunset:'Pôr do sol',graphite:'Grafite'};
 const activity = {studying:'Estudando',together:'Buscando parceria de estudo',projects:'Aberto a projetos'};
-const prefsFields = 'display_name,bio,subject,link,cover,theme,status,show_focus,weekly_goal,goals';
-const defaultPrefs = {display_name:'',bio:'',subject:'',link:'',cover:'',theme:'violet',status:'',show_focus:false,weekly_goal:0,goals:[]};
+const prefsFields = 'display_name,bio,subject,link,cover,theme,status,show_focus,show_learning_summary,weekly_goal,goals';
+const defaultPrefs = {display_name:'',bio:'',subject:'',link:'',cover:'',theme:'violet',status:'',show_focus:false,show_learning_summary:false,weekly_goal:0,goals:[]};
 
 function action(label,glyph,handler,tone = 'button') {
   const button = labelButton(label,handler,tone);
@@ -34,6 +34,64 @@ function stat(label,glyph,value) {
   return card;
 }
 
+const themeColors = ['#b29af5','#78d6c7','#f1ad87','#8ab5f4','#e589b7','#77728c'];
+
+function learningPanel(summary,own) {
+  const panel = dom('section','study-profile-panel');
+  panel.append(heading('Atividade de estudo','layers'));
+  const books = Number(summary.books) || 0;
+  const exercises = Number(summary.exercises) || 0;
+  const totals = dom('div','learning-totals');
+  totals.append(stat('Livros na biblioteca','book-open',books.toLocaleString('pt-BR')),
+    stat('Exercícios respondidos','square-check',exercises.toLocaleString('pt-BR')));
+  panel.append(totals);
+  const total = books+exercises;
+  if (!total) panel.append(dom('p','meta','Os temas aparecem quando houver livros ou exercícios respondidos.'));
+  else {
+    const themes = [...summary.themes];
+    const others = total-themes.reduce((sum,theme) => sum+Number(theme.count),0);
+    if (others > 0) themes.push({name:'Outros temas',count:others});
+    const chart = dom('div','learning-chart');
+    const ring = dom('div','learning-ring');
+    ring.setAttribute('aria-hidden','true');
+    const center = dom('div','learning-ring-center');
+    const centerCount = dom('strong','',total.toLocaleString('pt-BR'));
+    const centerLabel = dom('span','','Total');
+    center.append(centerCount,centerLabel);
+    ring.append(center);
+    const legend = dom('ul','learning-legend');
+    legend.setAttribute('aria-label','Distribuição por tema');
+    let start = 0;
+    const slices = [];
+    for (const [index,theme] of themes.entries()) {
+      const end = start+Number(theme.count)*100/total;
+      const color = themeColors[index];
+      slices.push(color+' '+start+'% '+end+'%');
+      start = end;
+      const row = dom('li');
+      const item = labelButton('',() => {
+        const selected = item.getAttribute('aria-pressed') === 'true';
+        for (const button of legend.querySelectorAll('button')) button.setAttribute('aria-pressed','false');
+        item.setAttribute('aria-pressed',String(!selected));
+        centerCount.textContent = (selected ? total : Number(theme.count)).toLocaleString('pt-BR');
+        centerLabel.textContent = selected ? 'Total' : theme.name;
+      },'learning-legend-item');
+      item.setAttribute('aria-pressed','false');
+      const dot = dom('span','learning-color');
+      dot.style.background = color;
+      dot.setAttribute('aria-hidden','true');
+      item.append(dot,dom('span','',theme.name),dom('strong','',Number(theme.count).toLocaleString('pt-BR')));
+      row.append(item);
+      legend.append(row);
+    }
+    ring.style.background = 'conic-gradient('+slices.join(',')+')';
+    chart.append(ring,legend);
+    panel.append(dom('p','meta','Principais temas dos livros e exercícios respondidos'),chart);
+  }
+  if (own && !summary.shared) panel.append(dom('p','meta','Este resumo está visível só para você.'));
+  return panel;
+}
+
 export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBooks,addBook,openBook,account,avatar}) {
   const page = dom('section','study-profile-page');
   page.setAttribute('aria-label','Perfil de estudos');
@@ -42,7 +100,7 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
   message.setAttribute('role','status');
   page.append(message);
   const own = userId === viewer;
-  let disposed = false, request = 0, profile, books = [], preferences;
+  let disposed = false, request = 0, profile, books = [], preferences, learning;
   const active = version => !disposed && request === version;
   const status = dom('p','study-profile-feedback');
   status.setAttribute('role','status');
@@ -52,15 +110,17 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
     try {
       if (own && retryClock) await flushClock?.().catch(() => {});
       if (!active(version)) return;
-      const [about,shelf,privatePrefs] = await Promise.all([
+      const [about,shelf,privatePrefs,summary] = await Promise.all([
         client.rpc('read_study_profile',{target_user:userId}).then(checked),
         loadBooks(),
-        own ? client.from('study_profile_preferences').select(prefsFields).eq('user_id',userId).maybeSingle().then(checked) : null
+        own ? client.from('study_profile_preferences').select(prefsFields).eq('user_id',userId).maybeSingle().then(checked) : null,
+        client.rpc('read_learning_summary',{target_user:userId}).then(checked)
       ]);
       if (!active(version)) return;
       if (!about) { message.textContent = 'Perfil não encontrado.'; return; }
       profile = about;
       books = shelf;
+      learning = summary;
       preferences = {...defaultPrefs,...privatePrefs};
       paint();
     } catch (error) {
@@ -183,6 +243,7 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
       for (const book of books) addBook(list,book,book.subject,() => openBook(book.id));
       shelf.append(list);
     }
+    if (learning) collection.append(learningPanel(learning,own));
     collection.append(goals,shelf);
     content.append(side,collection);
     page.append(content);
@@ -211,6 +272,7 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
         <h2 class="study-profile-section-heading">${icon('list-checks')} Metas públicas</h2>
         <p class="meta">Todas as metas aparecem no seu perfil para quem tem conta no Estúdio.</p>
         <label class="option"><input name="show_focus" type="checkbox"> Mostrar meu tempo de estudo no perfil</label>
+        <label class="option"><input name="show_learning_summary" type="checkbox"> Mostrar meu resumo de livros, exercícios e temas no perfil</label>
         <label>Meta semanal de foco em minutos<input name="weekly_goal" type="number" min="0" max="6000" step="1" placeholder="0"></label>
         <p class="meta">Use 0 se quiser deixar a meta semanal em branco.</p>
         <div class="study-profile-goal-editor" data-goals></div>
@@ -227,6 +289,7 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
     fields.theme.value = current.theme;
     fields.status.value = current.status;
     fields.show_focus.checked = current.show_focus;
+    fields.show_learning_summary.checked = current.show_learning_summary;
     fields.weekly_goal.value = current.weekly_goal || '';
     const note = form.querySelector('[role="status"]');
     const goals = form.querySelector('[data-goals]');
@@ -297,7 +360,7 @@ export function mountStudyProfile(root,client,{userId,viewer,flushClock,loadBook
         .map(name => [name,fields[name].value.trim()]));
       if (fieldsValue.link && !bookLink(fieldsValue.link)) throw Error('Use um link HTTPS válido.');
       const values = {
-        ...fieldsValue,cover,show_focus:fields.show_focus.checked,weekly_goal:Number(fields.weekly_goal.value || 0),
+        ...fieldsValue,cover,show_focus:fields.show_focus.checked,show_learning_summary:fields.show_learning_summary.checked,weekly_goal:Number(fields.weekly_goal.value || 0),
         goals:[...goals.children].map(row => row.readGoal()).filter(goal => goal.title)
       };
       checked(await client.from('study_profile_preferences').upsert({user_id:userId,...values}).select('user_id').single());

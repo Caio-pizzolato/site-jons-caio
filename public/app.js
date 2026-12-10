@@ -8,6 +8,7 @@ import { setPortraits, setPortraitPage } from './portraits.js';
 import { mountCommunity } from './community.js';
 import { mountFocus, mountStudy } from './study.js';
 import { mountStudyProfile } from './study-profile.js';
+import { mountExercises } from './exercises.js';
 import { mountGoalWall, mountPeople } from './study-people.js';
 import { mountCalls } from './calls.js';
 import { startStudyClock } from './study-clock.js';
@@ -30,6 +31,7 @@ const filters = {search:'',scope:'',favorites:'',sort:'',tag:''};
 let items = [];
 let shelves = [];
 let libraryFilter = 'all';
+const exerciseState = {tab:'mine',folder:'all',search:'',area:''};
 let movedBookId;
 const movingBooks = new Set();
 let scores = [];
@@ -66,10 +68,11 @@ function open(title, body) {
 
 function card(item) {
   const [label, symbol, tone] = kinds[item.type];
+  const exerciseLabel = item.type === 'exercicio' && (item.author ? '@'+item.author : items.includes(item) ? (item.publicExercise ? 'Público' : 'Privado') : 'Exemplo');
   const description = item.type === 'livro' ? (item.chapters.length ? item.chapters.length + (item.chapters.length === 1 ? ' capítulo' : ' capítulos') : 'Sem capítulos') : item.type === 'arquivo' ? item.filename : item.body;
   const book = item.type === 'livro';
   const art = book ? '<div class="book-card-art">'+bookCover(item).outerHTML+'</div>' : '<span class="tile ' + tone + '">' + icon(symbol) + '</span>';
-  return '<article class="card' + (book ? ' book-card' : '') + '"><div class="card-top">' + art + '<span class="badge">' + (item.favorite ? '★ · ' : '') + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button>' + (book && items.includes(item) ? '<button class="button book-card-edit" data-edit-book="'+safe(item.id)+'">Editar</button>' : '') + '</article>';
+  return '<article class="card' + (book ? ' book-card' : '') + '"><div class="card-top">' + art + '<span class="badge">' + (item.favorite ? '★ · ' : '') + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + (exerciseLabel ? ' · '+safe(exerciseLabel) : '') + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button>' + (book && items.includes(item) ? '<button class="button book-card-edit" data-edit-book="'+safe(item.id)+'">Editar</button>' : '') + '</article>';
 }
 
 function showCards(target, entries) {
@@ -151,6 +154,17 @@ function render() {
     disposeView = mountCommunity(view,client,session.user.id,showPublicProfile);
     return;
   }
+  if (page === 'exercicios') {
+    disposeView = mountExercises(view,client,{
+      own:() => items.filter(item => item.type === 'exercicio'),
+      examples:examples.filter(item => item.type === 'exercicio'),
+      showCards,createExercise:editor,loadAll:queryAll,state:exerciseState,
+      onFolderRemoved:id => {
+        items = items.map(item => item.exerciseFolderId === id ? {...item,exerciseFolderId:null} : item);
+      }
+    });
+    return;
+  }
   if (page === 'jogo') {
     view.innerHTML = '<div class="page-heading"><h1>Arena</h1><p>Pilote um vaga-lume entre cristais e dispute o recorde.</p></div><div id="game"></div>';
     disposeView = play($('#game'), scores, canWrite(), saveScore, session.user.id);
@@ -215,7 +229,6 @@ function render() {
   }
   const update = () => {
     const matching = entries.filter(item =>
-      (page !== 'exercicios' || item.type === 'exercicio') &&
       (!filters.scope || item.scope === filters.scope) &&
       (page !== 'biblioteca' || ((!filters.favorites || item.favorite) && (!filters.tag || item.tags?.includes(filters.tag)))) &&
       norm([item.title,item.subject,item.filename || '',...(item.tags || [])].join(' ')).includes(norm(filters.search.trim()))
@@ -447,17 +460,23 @@ function showItem(item) {
   if (item.type === 'livro') {
     mountBookReader(dialog,content,item,session?.user.id+':'+item.id);
   }
-  if (item.type === 'exercicio') $('#answer').onsubmit = async event => {
-    event.preventDefault();
-    const answer = Number(new FormData(event.target).get('option'));
-    const {error} = await client.from('personal_answers').upsert({exercise_id:item.id, answer});
-    if (error) { notify('Não foi possível salvar a resposta.'); return; }
-    solved = {...solved, [item.id]:answer};
+  if (item.type === 'exercicio') $('#answer').onsubmit = event => runForm(event,async () => {
+    const answer = Number(new FormData(event.currentTarget).get('option'));
     const feedback = $('#feedback');
     feedback.hidden = false;
-    feedback.textContent = (answer === item.answer ? 'Resposta certa! ' : 'Resposta correta: ' + item.options[item.answer] + '. ') + item.explanation;
+    let result = item;
+    if (item.remoteExercise) {
+      const {data,error} = await client.rpc('grade_public_exercise',{exercise:item.id,choice:answer});
+      if (error) throw error;
+      result = data;
+    } else {
+      const {error} = await client.from('personal_answers').upsert({exercise_id:item.id, answer});
+      if (error) throw error;
+    }
+    solved = {...solved, [item.id]:answer};
+    feedback.textContent = (answer === result.answer ? 'Resposta certa! ' : 'Resposta correta: ' + item.options[result.answer] + '. ') + result.explanation;
     if (currentRoute() === 'inicio') render();
-  };
+  });
   if (item.type === 'arquivo') $('#download').onclick = () => {
     const bytes = Uint8Array.from(atob(item.data), char => char.charCodeAt(0));
     const link = document.createElement('a');
@@ -688,7 +707,7 @@ function editor(item = {}) {
     });
     return;
   }
-  open('Editar material', '<form id="editor"><input name="type" type="hidden" value="' + safe(item.type) + '">' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + input('tags','Etiquetas separadas por vírgula',(item.tags || []).join(', '),'maxlength="240"') + '<label class="option"><input type="checkbox" name="favorite"' + (item.favorite ? ' checked' : '') + '> Marcar como favorito</label>' + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">Salvar material</button><p class="meta" role="status"></p></form>');
+  open(item.type === 'exercicio' ? (item.id ? 'Editar exercício' : 'Novo exercício') : 'Editar material', '<form id="editor"><input name="type" type="hidden" value="' + safe(item.type) + '">' + input('title','Título',item.title,'required maxlength="120"') + input('subject','Matéria ou assunto',item.subject,'required maxlength="80"') + input('tags','Etiquetas separadas por vírgula',(item.tags || []).join(', '),'maxlength="240"') + '<label class="option"><input type="checkbox" name="favorite"' + (item.favorite ? ' checked' : '') + '> Marcar como favorito</label>' + '<label>Área<select name="scope"><option>Faculdade</option><option' + (item.scope === 'Estudo pessoal' ? ' selected' : '') + '>Estudo pessoal</option></select></label><div id="fields"></div><button class="button primary">Salvar material</button><p class="meta" role="status"></p></form>');
   const form = $('#editor');
   const fields = $('#fields');
   const type = form.elements.type;
@@ -697,6 +716,19 @@ function editor(item = {}) {
     fields.innerHTML = area('body', ({exercicio:'Enunciado',livro:'Apresentação',arquivo:'Descrição',resumo:'Resumo'}[kind]),item.body,kind === 'resumo' || kind === 'exercicio' ? 'required' : '');
     if (kind === 'exercicio') {
       fields.innerHTML += Array.from({length:4}, (_, index) => input('option','Alternativa ' + (index + 1),item.options?.[index],'required maxlength="240"')).join('') + '<label>Alternativa correta<select name="answer">' + Array.from({length:4}, (_, index) => '<option value="' + index + '"' + (item.answer === index ? ' selected' : '') + '>' + (index+1) + '</option>').join('') + '</select></label>' + area('explanation','Explicação do gabarito',item.explanation,'required');
+    }
+    if (kind === 'exercicio') {
+      fields.insertAdjacentHTML('beforeend','<label>Visibilidade<select name="visibility"><option value="private">Privado · só eu</option><option value="public">Público · pessoas cadastradas</option></select></label><label>Pasta<select name="folder"><option value="">Sem pasta</option></select></label>');
+      form.elements.visibility.value = item.publicExercise ? 'public' : 'private';
+      const select = form.elements.folder;
+      if (item.exerciseFolderId) select.add(new Option('Pasta atual',item.exerciseFolderId,true,true));
+      void queryAll(() => client.from('exercise_folders').select('id,name').order('name').order('id')).then(folders => {
+        if (!form.isConnected) return;
+        const previous = select.value;
+        select.replaceChildren(new Option('Sem pasta',''));
+        for (const folder of folders) select.add(new Option(folder.name,folder.id));
+        select.value = folders.some(folder => folder.id === previous) ? previous : '';
+      }).catch(error => { if (form.isConnected) $('[role="status"]',form).textContent = error.message; });
     }
     if (kind === 'arquivo') fields.innerHTML += '<label>' + (item.filename ? 'Substituir ' + safe(item.filename) : 'Arquivo') + ' (até 1 MB)<input name="file" type="file" ' + (item.filename ? '' : 'required') + '></label>';
   }
@@ -727,11 +759,15 @@ function editor(item = {}) {
         });
       }
     }
+    const exercise = record.type === 'exercicio' ? {
+      public_exercise:data.get('visibility') === 'public',
+      exercise_folder_id:data.get('folder') || null
+    } : {};
     if (configured) {
-      const {error} = await client.from('personal_materials').upsert({id:record.id,payload:record}).select('id').single();
+      const {error} = await client.from('personal_materials').upsert({id:record.id,payload:record,...exercise}).select('id').single();
       if (error) throw error;
     }
-    const next = [{...record,publicBook:item.publicBook}, ...items.filter(entry => entry.id !== record.id)];
+    const next = [{...record,publicBook:item.publicBook,publicExercise:exercise.public_exercise,exerciseFolderId:exercise.exercise_folder_id}, ...items.filter(entry => entry.id !== record.id)];
     items = next;
     dialog.close();
     if (currentRoute() !== 'codigo') render();
@@ -771,14 +807,14 @@ async function refresh() {
   profile = own.data;
   if (!profile) return;
   const [materials, ranking, answers, portraits, savedShelves] = await Promise.all([
-    queryAll(() => client.from('personal_materials').select('payload,public_book,shelf_id').eq('user_id',session.user.id).order('created_at',{ascending:false}).order('id')),
+    queryAll(() => client.from('personal_materials').select('payload,public_book,shelf_id,public_exercise,exercise_folder_id').eq('user_id',session.user.id).order('created_at',{ascending:false}).order('id')),
     client.from('personal_ranking').select('user_id,name,score').order('score',{ascending:false}).limit(10),
     queryAll(() => client.from('personal_answers').select('exercise_id,answer').order('exercise_id')),
     queryAll(() => client.from('flight_profiles').select(fields).eq('appears_in_flight',true).order('user_id')),
     queryAll(() => client.from('book_shelves').select('id,name').eq('user_id',session.user.id).order('name').order('id'))
   ]);
   if (ranking.error) throw ranking.error;
-  items = materials.map(row => ({...row.payload,publicBook:row.public_book,shelfId:row.shelf_id}));
+  items = materials.map(row => ({...row.payload,publicBook:row.public_book,shelfId:row.shelf_id,publicExercise:row.public_exercise,exerciseFolderId:row.exercise_folder_id}));
   shelves = savedShelves;
   scores = ranking.data;
   solved = Object.fromEntries(answers.map(row => [row.exercise_id,row.answer]));

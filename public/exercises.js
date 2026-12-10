@@ -1,0 +1,147 @@
+import { checked, dom, labelButton, wireForm } from './tool-ui.js';
+import { icon, iconNode } from './icons.js';
+
+const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+
+export function mountExercises(root,client,{own,examples,showCards,createExercise,loadAll,state,onFolderRemoved}) {
+  root.innerHTML = `<header class="page-heading"><h1>Exercícios</h1><p>Organize suas questões e pratique com exercícios compartilhados.</p></header>
+    <div class="library-toolbar">
+      <div class="shelf-options" role="group" aria-label="Exercícios">
+        <button class="button" type="button" data-exercise-tab="mine">${icon('folder')} Meus exercícios</button>
+        <button class="button" type="button" data-exercise-tab="public">${icon('users')} Públicos</button>
+      </div>
+      <button class="button primary" type="button" data-new-exercise>${icon('plus')} Novo exercício</button>
+    </div>
+    <div class="filters">
+      <input type="search" data-exercise-search placeholder="Buscar por título ou matéria" aria-label="Buscar exercícios">
+      <select data-exercise-area aria-label="Área"><option value="">Todas as áreas</option><option>Faculdade</option><option>Estudo pessoal</option></select>
+    </div>
+    <div class="exercise-folders" data-folders></div>
+    <form class="exercise-folder-form" data-folder-form hidden>
+      <label>Nome da pasta<input name="name" required maxlength="80"></label>
+      <button class="button primary" type="submit">Criar pasta</button>
+      <button class="button" type="button" data-folder-cancel>Cancelar</button>
+      <p class="meta" role="status"></p>
+    </form>
+    <p class="meta" data-exercise-status role="status"></p>
+    <div class="grid" data-exercise-list></div>`;
+  const find = selector => root.querySelector(selector);
+  const form = find('[data-folder-form]');
+  const folders = find('[data-folders]');
+  const status = find('[data-exercise-status]');
+  const list = find('[data-exercise-list]');
+  const search = find('[data-exercise-search]');
+  const area = find('[data-exercise-area]');
+  let available = [], publicItems, loading = false, disposed = false;
+  search.value = state.search;
+  area.value = state.area;
+
+  function render() {
+    const isPublic = state.tab === 'public';
+    for (const tab of root.querySelectorAll('[data-exercise-tab]')) {
+      const selected = tab.dataset.exerciseTab === state.tab;
+      tab.setAttribute('aria-pressed',String(selected));
+      tab.classList.toggle('primary',selected);
+    }
+    form.hidden = true;
+    folders.hidden = isPublic;
+    if (!isPublic) drawFolders();
+    const query = normalize(search.value.trim());
+    const source = isPublic ? [...(publicItems || []),...examples] : own();
+    const filtered = source.filter(item =>
+      (!area.value || item.scope === area.value) &&
+      normalize([item.title,item.subject,item.author || ''].join(' ')).includes(query) &&
+      (isPublic || state.folder === 'all' || (item.exerciseFolderId || '') === state.folder)
+    );
+    status.textContent = isPublic && loading ? 'Carregando exercícios públicos…' : '';
+    showCards(list,filtered);
+    if (!filtered.length && !loading) list.querySelector('.empty').textContent =
+      isPublic ? 'Nenhum exercício público encontrado.' : 'Nenhum exercício nesta seleção.';
+  }
+
+  function drawFolders() {
+    folders.replaceChildren();
+    const choices = [['all','Todas as pastas'],['','Sem pasta'],...available.map(folder => [folder.id,folder.name])];
+    for (const [id,name] of choices) {
+      const button = labelButton(name,() => { state.folder = id; render(); });
+      button.prepend(iconNode(id === 'all' ? 'layers' : 'folder'));
+      button.setAttribute('aria-pressed',String(state.folder === id));
+      if (state.folder === id) button.classList.add('primary');
+      folders.append(button);
+    }
+    const add = labelButton('Nova pasta',() => { form.hidden = false; form.elements.name.focus(); });
+    add.prepend(iconNode('folder-plus'));
+    folders.append(add);
+    const selected = available.find(folder => folder.id === state.folder);
+    if (selected) {
+      const remove = labelButton('Excluir pasta',async () => {
+        if (!confirm('Excluir a pasta “'+selected.name+'”? Os exercícios ficarão em Sem pasta.')) return;
+        try {
+          checked(await client.from('exercise_folders').delete().eq('id',selected.id).select('id').single());
+          if (disposed) return;
+          onFolderRemoved(selected.id);
+          available = available.filter(folder => folder.id !== selected.id);
+          state.folder = '';
+          render();
+        } catch (error) { if (!disposed) status.textContent = error.message; }
+      });
+      remove.prepend(iconNode('trash-2'));
+      folders.append(remove);
+    }
+  }
+
+  async function loadPublic() {
+    if (loading) { render(); return; }
+    loading = true;
+    render();
+    try {
+      const rows = await loadAll(() => client.rpc('list_public_exercises'));
+      if (disposed) return;
+      const personal = new Map(own().map(item => [item.id,item]));
+      publicItems = rows.map(({payload,author}) => ({...payload,...personal.get(payload.id),
+        author,publicExercise:true,remoteExercise:!personal.has(payload.id)}));
+      loading = false;
+      render();
+    } catch (error) {
+      loading = false;
+      if (disposed) return;
+      render();
+      if (state.tab === 'public') status.textContent = error.message || 'Não foi possível carregar os exercícios públicos.';
+    }
+  }
+
+  for (const tab of root.querySelectorAll('[data-exercise-tab]')) tab.onclick = () => {
+    state.tab = tab.dataset.exerciseTab;
+    if (state.tab === 'public') void loadPublic();
+    else render();
+  };
+  search.oninput = () => { state.search = search.value; render(); };
+  area.onchange = () => { state.area = area.value; render(); };
+  find('[data-new-exercise]').onclick = () => createExercise({type:'exercicio',
+    exerciseFolderId:state.tab === 'mine' && available.some(folder => folder.id === state.folder) ? state.folder : null,
+    publicExercise:state.tab === 'public'});
+  find('[data-folder-cancel]').onclick = () => { form.reset(); form.hidden = true; };
+  wireForm(form,form.querySelector('[role="status"]'),async values => {
+    const name = values.get('name').trim();
+    if (!name) throw Error('Informe o nome da pasta.');
+    const row = checked(await client.from('exercise_folders').insert({name}).select('id,name').single());
+    if (disposed) return;
+    available = [...available,row].sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+    state.folder = row.id;
+    form.reset();
+    render();
+  });
+
+  render();
+  if (state.tab === 'public') void loadPublic();
+  void loadAll(() => client.from('exercise_folders').select('id,name').order('name').order('id'))
+    .then(rows => {
+      if (disposed) return;
+      const known = new Map(rows.map(folder => [folder.id,folder]));
+      for (const folder of available) known.set(folder.id,folder);
+      available = [...known.values()].sort((a,b) => a.name.localeCompare(b.name,'pt-BR'));
+      if (state.folder && state.folder !== 'all' && !known.has(state.folder)) state.folder = 'all';
+      if (state.tab === 'mine' && form.hidden) render();
+    }).catch(error => { if (!disposed) status.textContent = error.message; });
+  return () => { disposed = true; };
+}

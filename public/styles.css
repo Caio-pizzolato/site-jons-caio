@@ -519,3 +519,9 @@ body.code-full>.sidebar,.code-full main>.top{display:none}
 .explorer-delete{color:#ffb1ba;flex:none}
 .explorer-delete:hover,.explorer-delete:focus-visible{background:#593346;color:#fff}
 .code-file-row>.explorer-delete,.folder-actions>.explorer-delete{opacity:1}
+
+.exercise-folders{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:8px 0 12px}
+.exercise-folders .button{min-height:32px;padding:6px 10px}
+.exercise-folder-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:7px;margin:0 0 12px}
+.exercise-folder-form label{margin:0}
+.exercise-folder-form p:empty,[data-exercise-status]:empty{display:none}
