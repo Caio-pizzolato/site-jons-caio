@@ -62,3 +62,8 @@ Importe o repositório no painel da Vercel com a raiz do projeto e o preset **Ot
 Para a prévia estática local, rode `npm ci`, `npm run build` e `python -m http.server 8000 --directory public` e abra `http://localhost:8000`. Sem o Supabase configurado, a página exibe o aviso de configuração, sem abrir o acervo.
 
 Para atualizar uma instala\u00e7\u00e3o existente com livros p\u00fablicos, aplique `study-public-books.sql` antes de publicar a nova vers\u00e3o do site. Os livros come\u00e7am privados. O dono pode publicar cada livro no perfil em **Ferramentas de estudo > Meus livros**.
+
+
+### Publicar exercícios a partir de um livro
+
+Quando for solicitado lançar exercícios públicos de um livro do perfil, localize o livro e confira os exercícios e gabaritos, inclusive os arquivos anexados. Preserve a autoria, a ordem e os subitens. Confira visualmente as fórmulas de PDFs e conserve uma imagem do enunciado quando a transcrição não mantiver a notação. Publique uma questão por item na aba **Exercícios → Públicos**, com matéria, referência ao livro e **Ver gabarito comentado** em cada questão. Use questão discursiva quando o original não tiver alternativas. Preserve as observações e limitações do gabarito da fonte e evite republicar exercícios iguais ao repetir o pedido. Confira no site a contagem e uma amostra de enunciados e respostas.

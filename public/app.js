@@ -9,6 +9,7 @@ import { mountCommunity } from './community.js';
 import { mountFocus, mountStudy } from './study.js';
 import { mountStudyProfile } from './study-profile.js';
 import { mountExercises } from './exercises.js';
+import { mountExerciseSolution, showExerciseIllustrations } from './exercise-solutions.js';
 import { mountGoalWall, mountPeople } from './study-people.js';
 import { mountCalls } from './calls.js';
 import { startStudyClock } from './study-clock.js';
@@ -31,7 +32,7 @@ const filters = {search:'',scope:'',favorites:'',sort:'',tag:''};
 let items = [];
 let shelves = [];
 let libraryFilter = 'all';
-const exerciseState = {tab:'mine',folder:'all',search:'',area:''};
+const exerciseState = {tab:'public',folder:'all',search:'',area:'',page:1};
 let movedBookId;
 const movingBooks = new Set();
 let scores = [];
@@ -60,7 +61,7 @@ function syncStudyClock() {
 }
 
 function open(title, body) {
-  dialog.classList.remove('book-reading-dialog');
+  dialog.classList.remove('book-reading-dialog','exercise-glass-dialog');
   content.innerHTML = '<div class="dialog-header"><h2 id="dialog-title">' + safe(title) + '</h2><button class="button close" type="button" id="close" aria-label="Fechar">' + icon('x') + '</button></div>' + body;
   $('#close').onclick = () => dialog.close();
   if (!dialog.open) dialog.showModal();
@@ -73,6 +74,26 @@ function card(item) {
   const book = item.type === 'livro';
   const art = book ? '<div class="book-card-art">'+bookCover(item).outerHTML+'</div>' : '<span class="tile ' + tone + '">' + icon(symbol) + '</span>';
   return '<article class="card' + (book ? ' book-card' : '') + '"><div class="card-top">' + art + '<span class="badge">' + (item.favorite ? '★ · ' : '') + label + '</span></div><div><div class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + (exerciseLabel ? ' · '+safe(exerciseLabel) : '') + '</div><h3>' + safe(item.title) + '</h3><p>' + safe(description.slice(0, 125)) + (description.length > 125 ? '…' : '') + '</p></div><button class="button" data-open="' + safe(item.id) + '">' + ({exercicio:'Praticar',arquivo:'Abrir arquivo',livro:'Ler livro',resumo:'Ler resumo'}[item.type]) + '</button>' + (book && items.includes(item) ? '<button class="button book-card-edit" data-edit-book="'+safe(item.id)+'">Editar</button>' : '') + '</article>';
+}
+
+function showExerciseCards(target,entries) {
+  showCards(target,entries);
+  target.querySelectorAll('article.card').forEach((card,index) => {
+    const item = entries[index];
+    card.classList.add('exercise-glass');
+    const button = card.querySelector('[data-open]');
+    const controls = document.createElement('div');
+    controls.className = 'exercise-card-actions';
+    button.before(controls);
+    controls.append(button);
+    if (item.sourceTitle) {
+      const source = document.createElement('p');
+      source.className = 'meta';
+      source.textContent = item.sourceTitle;
+      controls.before(source);
+    }
+    mountExerciseSolution(controls,client,item);
+  });
 }
 
 function showCards(target, entries) {
@@ -158,7 +179,7 @@ function render() {
     disposeView = mountExercises(view,client,{
       own:() => items.filter(item => item.type === 'exercicio'),
       examples:examples.filter(item => item.type === 'exercicio'),
-      showCards,createExercise:editor,loadAll:queryAll,state:exerciseState,
+      showCards:showExerciseCards,createExercise:editor,loadAll:queryAll,state:exerciseState,
       onFolderRemoved:id => {
         items = items.map(item => item.exerciseFolderId === id ? {...item,exerciseFolderId:null} : item);
       }
@@ -447,7 +468,15 @@ function showItem(item) {
   const editable = canWrite() && items.some(entry => entry.id === item.id);
   let body = '<p class="meta">' + safe(item.subject) + ' · ' + safe(item.scope) + '</p>';
   if (item.type === 'exercicio') {
-    body += '<p class="reading">' + safe(item.body) + '</p><form id="answer"><fieldset><legend>Escolha uma alternativa</legend>' + item.options.map((option, index) => '<label class="option"><input required type="radio" name="option" value="' + index + '"' + (solved[item.id] === index ? ' checked' : '') + '>' + safe(option) + '</label>').join('') + '</fieldset><button class="button primary">Conferir resposta</button><p class="feedback" id="feedback" role="status" hidden></p></form>';
+    const openQuestion = item.questionStyle === 'open';
+    body += '<div id="exercise-question"><p class="exercise-question-text">'+safe(item.body)+'</p></div>'+
+      '<form id="answer">'+(openQuestion
+        ? '<label>Minha resposta<textarea name="draft" rows="4" maxlength="12000" placeholder="Espaço para rascunhar sua resolução"></textarea></label>'
+        : '<fieldset><legend>Escolha uma alternativa</legend>' + item.options.map((option,index) =>
+          '<label class="option"><input required type="radio" name="option" value="'+index+'"'+(solved[item.id] === index ? ' checked' : '')+'>'+safe(option)+'</label>'
+        ).join('')+'</fieldset>')+
+      '<div class="actions"><button class="button primary" type="submit">'+(openQuestion ? 'Marcar como respondido' : 'Conferir resposta')+'</button></div>'+
+      '<p class="feedback" id="feedback" role="status" hidden></p></form>';
   } else if (item.type === 'livro') {
     body = '';
   } else {
@@ -460,23 +489,31 @@ function showItem(item) {
   if (item.type === 'livro') {
     mountBookReader(dialog,content,item,session?.user.id+':'+item.id);
   }
-  if (item.type === 'exercicio') $('#answer').onsubmit = event => runForm(event,async () => {
-    const answer = Number(new FormData(event.currentTarget).get('option'));
-    const feedback = $('#feedback');
-    feedback.hidden = false;
-    let result = item;
-    if (item.remoteExercise) {
-      const {data,error} = await client.rpc('grade_public_exercise',{exercise:item.id,choice:answer});
-      if (error) throw error;
-      result = data;
-    } else {
-      const {error} = await client.from('personal_answers').upsert({exercise_id:item.id, answer});
-      if (error) throw error;
-    }
-    solved = {...solved, [item.id]:answer};
-    feedback.textContent = (answer === result.answer ? 'Resposta certa! ' : 'Resposta correta: ' + item.options[result.answer] + '. ') + result.explanation;
-    if (currentRoute() === 'inicio') render();
-  });
+  if (item.type === 'exercicio') {
+    dialog.classList.add('exercise-glass-dialog');
+    const form = $('#answer');
+    const openQuestion = item.questionStyle === 'open';
+    mountExerciseSolution($('.actions',form),client,item);
+    void showExerciseIllustrations($('#exercise-question'),client,item).catch(() => {});
+    form.onsubmit = event => runForm(event,async () => {
+      const answer = openQuestion ? 0 : Number(new FormData(event.currentTarget).get('option'));
+      const feedback = $('#feedback',form);
+      feedback.hidden = false;
+      let result = item;
+      if (item.remoteExercise) {
+        const {data,error} = await client.rpc('grade_public_exercise',{exercise:item.id,choice:answer});
+        if (error) throw error;
+        result = data;
+      } else {
+        const {error} = await client.from('personal_answers').upsert({exercise_id:item.id,answer});
+        if (error) throw error;
+      }
+      solved = {...solved,[item.id]:answer};
+      feedback.textContent = openQuestion ? 'Exercício marcado como respondido.'
+        : (answer === result.answer ? 'Resposta certa! ' : 'Resposta correta: '+item.options[result.answer]+'. ') + result.explanation;
+      if (currentRoute() === 'inicio') render();
+    });
+  }
   if (item.type === 'arquivo') $('#download').onclick = () => {
     const bytes = Uint8Array.from(atob(item.data), char => char.charCodeAt(0));
     const link = document.createElement('a');
@@ -718,6 +755,15 @@ function editor(item = {}) {
       fields.innerHTML += Array.from({length:4}, (_, index) => input('option','Alternativa ' + (index + 1),item.options?.[index],'required maxlength="240"')).join('') + '<label>Alternativa correta<select name="answer">' + Array.from({length:4}, (_, index) => '<option value="' + index + '"' + (item.answer === index ? ' selected' : '') + '>' + (index+1) + '</option>').join('') + '</select></label>' + area('explanation','Explicação do gabarito',item.explanation,'required');
     }
     if (kind === 'exercicio') {
+      const optionFields = [...fields.querySelectorAll('input[name="option"],select[name="answer"]')];
+      fields.insertAdjacentHTML('afterbegin','<label>Tipo de questão<select name="questionStyle"><option value="choice">Múltipla escolha</option><option value="open">Discursiva</option></select></label>');
+      const style = form.elements.questionStyle;
+      style.value = item.questionStyle === 'open' ? 'open' : 'choice';
+      const showOptions = () => {
+        for (const field of optionFields) field.disabled = field.closest('label').hidden = style.value === 'open';
+      };
+      style.onchange = showOptions;
+      showOptions();
       fields.insertAdjacentHTML('beforeend','<label>Visibilidade<select name="visibility"><option value="private">Privado · só eu</option><option value="public">Público · pessoas cadastradas</option></select></label><label>Pasta<select name="folder"><option value="">Sem pasta</option></select></label>');
       form.elements.visibility.value = item.publicExercise ? 'public' : 'private';
       const select = form.elements.folder;
@@ -742,8 +788,16 @@ function editor(item = {}) {
     if (item.copiedFrom) record.copiedFrom = item.copiedFrom;
     if (!record.title || !record.subject || (['resumo','exercicio'].includes(record.type) && !record.body)) throw Error('Preencha os campos obrigatórios.');
     if (record.type === 'exercicio') {
-      Object.assign(record, {options:data.getAll('option').map(value => value.trim()),answer:Number(data.get('answer')),explanation:text('explanation')});
-      if (record.options.some(value => !value) || !record.explanation) throw Error('Preencha as alternativas e a explicação.');
+      record.questionStyle = data.get('questionStyle');
+      record.explanation = text('explanation');
+      if (!record.explanation) throw Error('Preencha a explicação do gabarito.');
+      if (record.questionStyle !== 'open') {
+        record.options = data.getAll('option').map(value => value.trim());
+        record.answer = Number(data.get('answer'));
+        if (record.options.some(value => !value)) throw Error('Preencha todas as alternativas.');
+      }
+      if (item.sourceTitle) Object.assign(record,{sourceTitle:item.sourceTitle,sourceBookId:item.sourceBookId,sourceNumber:item.sourceNumber});
+      if (item.questionImages && item.body === record.body) record.questionImages = item.questionImages;
     }
     if (record.type === 'arquivo') {
       const file = data.get('file');
