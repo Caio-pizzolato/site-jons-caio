@@ -49,6 +49,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     <header class="call-youtube-header">
       <h2><span class="call-youtube-logo" aria-hidden="true"></span>YouTube na chamada</h2>
       <div class="call-youtube-header-actions">
+        <button type="button" class="button" data-next disabled>Pular vídeo</button>
         <button type="button" class="button" data-fullscreen hidden>${icon('maximize')}<span>Tela cheia</span></button>
         <button type="button" class="button" data-close>Recolher</button>
       </div>
@@ -58,13 +59,13 @@ export function mountCallYoutube(panel,client,search,setOpen) {
         <div class="call-youtube-theater" data-theater>
           <div class="call-youtube-player" data-player><p>Nenhum vídeo na fila.</p></div>
           <div class="call-youtube-fullscreen-actions">
+            <button type="button" class="button" data-next disabled>Pular vídeo</button>
             <button type="button" class="button" data-exit-fullscreen>Sair da tela cheia</button>
           </div>
         </div>
         <button type="button" class="button" data-unlock hidden>Ativar reprodução neste dispositivo</button>
         <div class="call-youtube-controls">
           <button type="button" class="button" data-play disabled>Reproduzir para todos</button>
-          <button type="button" class="button" data-next disabled>Próximo</button>
           <label>Posição para todos <input data-seek type="range" min="0" max="0" value="0" disabled></label>
           <label>Meu volume <input data-volume type="range" min="0" max="100" value="100"><output data-volume-value>100%</output></label>
         </div>
@@ -92,7 +93,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
   const fullscreen = find('fullscreen');
   const exitFullscreen = find('exit-fullscreen');
   const play = find('play');
-  const next = find('next');
+  const skipButtons = panel.querySelectorAll('[data-next]');
   const seek = find('seek');
   const volume = find('volume');
   const feedback = find('feedback');
@@ -189,7 +190,8 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     state = row;
     if (previous?.position_seconds !== row.position_seconds || previous?.playing !== row.playing) endedItem = undefined;
     const item = current();
-    play.disabled = next.disabled = !item;
+    play.disabled = !item;
+    for (const button of skipButtons) button.disabled = !item;
     play.textContent = state.playing ? 'Pausar para todos' : 'Reproduzir para todos';
     const queue = find('queue');
     queue.replaceChildren(...videos().map(video => {
@@ -305,7 +307,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     if (playing && needsGesture && ready) { needsGesture = false; player.playVideo(); }
     void mutate(s => s.playing_item === item.key ? {playing,position_seconds:elapsed(s)} : undefined);
   };
-  next.onclick = () => void advance(current()?.key);
+  for (const button of skipButtons) button.onclick = () => void advance(current()?.key);
   seek.onpointerdown = () => { dragging = true; };
   seek.onpointerup = seek.onpointercancel = seek.onblur = () => { dragging = false; };
   seek.onchange = () => {
