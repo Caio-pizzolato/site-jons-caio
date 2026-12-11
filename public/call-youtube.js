@@ -85,7 +85,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
   const volume = find('volume');
   const feedback = find('feedback');
   const playback = find('playback');
-  let dragging = false, needsGesture = false;
+  let dragging = false, needsGesture = false, dismissed = false;
   const videos = () => (state?.queue ?? []).filter(item => item && typeof item.key === 'string' && idPattern.test(item.id));
   const current = () => videos().find(item => item.key === state?.playing_item);
 
@@ -185,7 +185,10 @@ export function mountCallYoutube(panel,client,search,setOpen) {
       else entry.append(labelButton('Remover',() => void mutate(s => ({queue:s.queue.filter(v => v.key !== video.key)}))));
       return entry;
     }));
-    if (panel.hidden) return;
+    if (panel.hidden) {
+      if (item && state.playing && !dismissed) open();
+      return;
+    }
     if (item?.key !== loadedItem || (!item && !playerHost.childElementCount)) void renderPlayer(item);
     else sync(previous?.position_seconds !== row.position_seconds || previous?.playing !== row.playing);
   }
@@ -303,14 +306,23 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     sync(true);
   };
   function close(restoreFocus=false) {
+    dismissed = true;
     panel.hidden = true;
     resetPlayer();
     setOpen(false,restoreFocus);
   }
+  function open(focusSearch=false) {
+    dismissed = false;
+    panel.hidden = false;
+    setOpen(true);
+    panel.parentElement.scrollTop = 0;
+    if (focusSearch) searchField.focus({preventScroll:true});
+    void renderPlayer(current());
+  }
   find('close').onclick = () => close(true);
   const channel = client.channel('call-youtube')
     .on('postgres_changes',{event:'UPDATE',schema:'public',table},event => receive(event.new))
-    .subscribe(status => { if (status === 'SUBSCRIBED' && !panel.hidden) void refresh(); });
+    .subscribe(status => { if (status === 'SUBSCRIBED') void refresh(); });
   async function refresh() {
     try { await read(); }
     catch (error) { if (!disposed && !state) feedback.textContent = 'Não foi possível conectar à fila. '+error.message; }
@@ -320,14 +332,11 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     sync();
   },1250);
   const fallback = setInterval(() => { if (!panel.hidden) void refresh(); },6000);
+  void refresh();
   return {
     toggle() {
       if (!panel.hidden) { close(); return; }
-      panel.hidden = false;
-      setOpen(true);
-      panel.parentElement.scrollTop = 0;
-      searchField.focus({preventScroll:true});
-      void renderPlayer(current());
+      open(true);
       void refresh();
     },
     setDeafened(value) {

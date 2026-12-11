@@ -280,7 +280,10 @@ export function mountCalls(root,client,access,userId) {
       youtube?.dispose();
       youtube = undefined;
       setYoutubeOpen(false);
-    } else youtube?.setDeafened(deafened);
+    } else {
+      if (connected && !youtube) mountYoutube();
+      youtube?.setDeafened(deafened);
+    }
     if (!connected || (volumeTarget?.screen && !volumeTarget.avatar.isConnected)) closeVolume();
     find('network').hidden = !connected;
     if (!connected) renderNetwork(null);
@@ -396,15 +399,11 @@ export function mountCalls(root,client,access,userId) {
     button.setAttribute('aria-expanded',String(open));
     if (restoreFocus) button.focus();
   }
-  find('youtube').onclick = () => {
-    if (connectionState !== 'connected') return;
-    if (!youtube) {
-      youtube = mountCallYoutube(hud.querySelector('#call-youtube-panel'),client,
-        (query,pageToken) => api('youtube-search',{query,pageToken}),setYoutubeOpen);
-      youtube.setDeafened(hud.dataset.deafened === 'true');
-    }
-    youtube.toggle();
-  };
+  function mountYoutube() {
+    youtube = mountCallYoutube(hud.querySelector('#call-youtube-panel'),client,
+      (query,pageToken) => api('youtube-search',{query,pageToken}),setYoutubeOpen);
+  }
+  find('youtube').onclick = () => { if (connectionState === 'connected') youtube?.toggle(); };
   find('share-source').onchange = () => {
     find('share-audio-option').hidden = find('share-source').value === 'monitor';
   };
