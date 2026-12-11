@@ -1,4 +1,5 @@
 import { dom, labelButton } from './tool-ui.js';
+import { icon } from './icons.js';
 
 const table = 'call_youtube';
 const idPattern = /^[\w-]{11}$/;
@@ -47,7 +48,10 @@ export function mountCallYoutube(panel,client,search,setOpen) {
   panel.innerHTML = `
     <header class="call-youtube-header">
       <h2><span class="call-youtube-logo" aria-hidden="true"></span>YouTube na chamada</h2>
-      <button type="button" class="button" data-close>Recolher</button>
+      <div class="call-youtube-header-actions">
+        <button type="button" class="button" data-fullscreen hidden>${icon('maximize')}<span>Tela cheia</span></button>
+        <button type="button" class="button" data-close>Recolher</button>
+      </div>
     </header>
     <div class="call-youtube-grid">
       <section aria-label="Vídeo compartilhado">
@@ -79,6 +83,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
   let state, player, loadedItem, ready = false, disposed = false, deafened = false;
   let lifecycle = 0, searchGeneration = 0, pageToken, query, busy = false, endedItem;
   const playerHost = find('player');
+  const fullscreen = find('fullscreen');
   const play = find('play');
   const next = find('next');
   const seek = find('seek');
@@ -115,6 +120,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     player = loadedItem = endedItem = undefined;
     ready = needsGesture = dragging = false;
     seek.disabled = find('unlock').hidden = true;
+    fullscreen.hidden = true;
     playerHost.replaceChildren();
   }
   async function renderPlayer(item) {
@@ -133,12 +139,14 @@ export function mountCallYoutube(panel,client,search,setOpen) {
       const slot = dom('div');
       playerHost.replaceChildren(slot);
       player = new YT.Player(slot,{
-        videoId:item.id,playerVars:{playsinline:1,origin:location.origin,start:Math.floor(elapsed(state))},
+        videoId:item.id,playerVars:{playsinline:1,fs:1,origin:location.origin,start:Math.floor(elapsed(state))},
         events:{
           onReady(event) {
             if (ticket !== lifecycle) return;
             ready = true;
             player = event.target;
+            player.getIframe().allowFullscreen = true;
+            fullscreen.hidden = !playerHost.requestFullscreen;
             applyVolume();
             sync(true);
           },
@@ -304,6 +312,10 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     needsGesture = false;
     find('unlock').hidden = true;
     sync(true);
+  };
+  fullscreen.onclick = async () => {
+    try { await playerHost.requestFullscreen(); }
+    catch { playback.textContent = 'Use o botão de tela cheia no player do YouTube.'; }
   };
   function close(restoreFocus=false) {
     dismissed = true;
