@@ -17,6 +17,7 @@ export function mountCalls(root,client,access,userId) {
         </span>
       </header>
       <div class="call-stage">
+        <section class="call-youtube" id="call-youtube-panel" aria-label="YouTube na chamada" hidden></section>
         <div class="call-waiting">
           <span class="call-waiting-orb">${icon('headphones')}</span>
           <strong data-wait-title>Buscando participantes…</strong>
@@ -41,7 +42,7 @@ export function mountCalls(root,client,access,userId) {
           </label>
         </div>
         <button class="button call-control" type="button" data-noise hidden aria-pressed="false">${icon('sliders-horizontal')}<span>Reduzir ruído</span></button>
-        <button class="button call-control" type="button" data-youtube hidden><span class="call-youtube-logo" aria-hidden="true"></span><span>YouTube</span></button>
+        <button class="button call-control" type="button" data-youtube aria-controls="call-youtube-panel" aria-expanded="false" hidden><span class="call-youtube-logo" aria-hidden="true"></span><span>YouTube</span></button>
         <button class="button call-control" type="button" data-sound hidden>${icon('volume-2')}<span>Ativar som</span></button>
         <button class="button call-control call-hangup" type="button" data-leave hidden>${icon('phone-off')}<span>Sair da chamada</span></button>
       </div>
@@ -278,6 +279,7 @@ export function mountCalls(root,client,access,userId) {
     if (connection === 'disconnected') {
       youtube?.dispose();
       youtube = undefined;
+      setYoutubeOpen(false);
     } else youtube?.setDeafened(deafened);
     if (!connected || (volumeTarget?.screen && !volumeTarget.avatar.isConnected)) closeVolume();
     find('network').hidden = !connected;
@@ -388,15 +390,20 @@ export function mountCalls(root,client,access,userId) {
   });
   bind('mic',async () => { await call.toggleMic(); await refreshDevices(); });
   bind('deafen',() => call.toggleDeafen());
+  function setYoutubeOpen(open,restoreFocus=false) {
+    hud.dataset.youtubeOpen = String(open);
+    const button = find('youtube');
+    button.setAttribute('aria-expanded',String(open));
+    if (restoreFocus) button.focus();
+  }
   find('youtube').onclick = () => {
     if (connectionState !== 'connected') return;
     if (!youtube) {
-      const dialog = dom('dialog','call-youtube');
-      hud.after(dialog);
-      youtube = mountCallYoutube(dialog,client,(query,pageToken) => api('youtube-search',{query,pageToken}));
+      youtube = mountCallYoutube(hud.querySelector('#call-youtube-panel'),client,
+        (query,pageToken) => api('youtube-search',{query,pageToken}),setYoutubeOpen);
       youtube.setDeafened(hud.dataset.deafened === 'true');
     }
-    youtube.open();
+    youtube.toggle();
   };
   find('share-source').onchange = () => {
     find('share-audio-option').hidden = find('share-source').value === 'monitor';

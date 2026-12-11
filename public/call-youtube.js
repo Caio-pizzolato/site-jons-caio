@@ -43,9 +43,12 @@ function elapsed(state) {
     ? Math.max(0,(Date.now()-Date.parse(state.anchor_at))/1000) : 0));
 }
 
-export function mountCallYoutube(dialog,client,search) {
-  dialog.innerHTML = `
-    <header class="call-youtube-header"><h2><span class="call-youtube-logo" aria-hidden="true"></span>YouTube na chamada</h2><button type="button" class="button" data-close>Fechar</button></header>
+export function mountCallYoutube(panel,client,search,setOpen) {
+  panel.innerHTML = `
+    <header class="call-youtube-header">
+      <h2><span class="call-youtube-logo" aria-hidden="true"></span>YouTube na chamada</h2>
+      <button type="button" class="button" data-close>Recolher</button>
+    </header>
     <div class="call-youtube-grid">
       <section aria-label="Vídeo compartilhado">
         <div class="call-youtube-player" data-player><p>Nenhum vídeo na fila.</p></div>
@@ -58,11 +61,12 @@ export function mountCallYoutube(dialog,client,search) {
         </div>
         <p class="meta" data-playback role="status"></p>
       </section>
-      <section aria-label="Busca e fila">
-        <form data-find><label>Pesquisar no YouTube ou colar um link
-          <input name="query" type="search" maxlength="120" required></label>
+      <section class="call-youtube-sidebar" aria-label="Busca e fila">
+        <form data-find><label>Buscar vídeo ou colar um link
+          <input name="query" type="search" maxlength="500" required></label>
           <button class="button" type="submit">Buscar ou adicionar</button>
         </form>
+        <a class="call-youtube-link" data-external href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Abrir YouTube ↗</a>
         <p class="meta" data-feedback role="status"></p>
         <ul class="call-youtube-list" data-results aria-label="Resultados da busca"></ul>
         <button type="button" class="button" data-more hidden>Mais resultados</button>
@@ -70,7 +74,8 @@ export function mountCallYoutube(dialog,client,search) {
         <ol class="call-youtube-list" data-queue></ol>
       </section>
     </div>`;
-  const find = name => dialog.querySelector('[data-'+name+']');
+  const find = name => panel.querySelector('[data-'+name+']');
+  const searchField = find('find').elements.namedItem('query');
   let state, player, loadedItem, ready = false, disposed = false, deafened = false;
   let lifecycle = 0, searchGeneration = 0, pageToken, query, busy = false, endedItem;
   const playerHost = find('player');
@@ -88,7 +93,7 @@ export function mountCallYoutube(dialog,client,search) {
     player?.setVolume?.(deafened ? 0 : Number(volume.value));
   }
   function sync(force = false) {
-    if (!ready || !current() || !dialog.open) return;
+    if (!ready || !current() || panel.hidden) return;
     const duration = player.getDuration();
     const position = elapsed(state);
     const playerState = player.getPlayerState();
@@ -124,7 +129,7 @@ export function mountCallYoutube(dialog,client,search) {
     playerHost.append(dom('p','','Carregando YouTube…'));
     try {
       const YT = await loadPlayer();
-      if (disposed || !dialog.open || ticket !== lifecycle) return;
+      if (disposed || panel.hidden || ticket !== lifecycle) return;
       const slot = dom('div');
       playerHost.replaceChildren(slot);
       player = new YT.Player(slot,{
@@ -180,7 +185,7 @@ export function mountCallYoutube(dialog,client,search) {
       else entry.append(labelButton('Remover',() => void mutate(s => ({queue:s.queue.filter(v => v.key !== video.key)}))));
       return entry;
     }));
-    if (!dialog.open) return;
+    if (panel.hidden) return;
     if (item?.key !== loadedItem || (!item && !playerHost.childElementCount)) void renderPlayer(item);
     else sync(previous?.position_seconds !== row.position_seconds || previous?.playing !== row.playing);
   }
@@ -253,13 +258,27 @@ export function mountCallYoutube(dialog,client,search) {
   }
 
   find('more').onclick = () => void findVideos(query,pageToken);
+  function updateExternalLink() {
+    const term = searchField.value.trim();
+    const id = youtubeId(term);
+    const link = find('external');
+    link.href = id ? 'https://www.youtube.com/watch?v='+id :
+      term ? 'https://www.youtube.com/results?'+new URLSearchParams({search_query:term}) : 'https://www.youtube.com/';
+    link.textContent = term && !id ? 'Buscar no site do YouTube ↗' : 'Abrir YouTube ↗';
+  }
+  searchField.oninput = updateExternalLink;
   find('find').onsubmit = event => {
     event.preventDefault();
-    const term = new FormData(event.currentTarget).get('query').trim();
+    const term = searchField.value.trim();
     if (!term) return;
     const id = youtubeId(term);
-    if (id) { feedback.textContent = ''; add({id,title:'YouTube · '+id}); event.currentTarget.reset(); }
-    else void findVideos(term);
+    if (id) {
+      feedback.textContent = '';
+      add({id,title:'YouTube · '+id});
+      event.currentTarget.reset();
+      updateExternalLink();
+    } else if (term.length <= 120) void findVideos(term);
+    else feedback.textContent = 'Use até 120 caracteres para pesquisar ou cole um link de vídeo válido.';
   };
   play.onclick = () => {
     const item = current();
@@ -283,23 +302,31 @@ export function mountCallYoutube(dialog,client,search) {
     find('unlock').hidden = true;
     sync(true);
   };
-  find('close').onclick = () => dialog.close();
-  dialog.onclose = () => resetPlayer();
+  function close(restoreFocus=false) {
+    panel.hidden = true;
+    resetPlayer();
+    setOpen(false,restoreFocus);
+  }
+  find('close').onclick = () => close(true);
   const channel = client.channel('call-youtube')
     .on('postgres_changes',{event:'UPDATE',schema:'public',table},event => receive(event.new))
-    .subscribe(status => { if (status === 'SUBSCRIBED' && dialog.open) void refresh(); });
+    .subscribe(status => { if (status === 'SUBSCRIBED' && !panel.hidden) void refresh(); });
   async function refresh() {
     try { await read(); }
     catch (error) { if (!disposed && !state) feedback.textContent = 'Não foi possível conectar à fila. '+error.message; }
   }
   const timer = setInterval(() => {
-    if (!dialog.open) return;
+    if (panel.hidden) return;
     sync();
   },1250);
-  const fallback = setInterval(() => { if (dialog.open) void refresh(); },6000);
+  const fallback = setInterval(() => { if (!panel.hidden) void refresh(); },6000);
   return {
-    open() {
-      dialog.showModal();
+    toggle() {
+      if (!panel.hidden) { close(); return; }
+      panel.hidden = false;
+      setOpen(true);
+      panel.parentElement.scrollTop = 0;
+      searchField.focus({preventScroll:true});
       void renderPlayer(current());
       void refresh();
     },
@@ -313,8 +340,8 @@ export function mountCallYoutube(dialog,client,search) {
       clearInterval(timer);
       clearInterval(fallback);
       void client.removeChannel(channel);
-      resetPlayer();
-      dialog.remove();
+      close();
+      panel.replaceChildren();
     }
   };
 }
