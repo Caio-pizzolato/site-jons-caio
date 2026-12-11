@@ -55,7 +55,12 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     </header>
     <div class="call-youtube-grid">
       <section aria-label="Vídeo compartilhado">
-        <div class="call-youtube-player" data-player><p>Nenhum vídeo na fila.</p></div>
+        <div class="call-youtube-theater" data-theater>
+          <div class="call-youtube-player" data-player><p>Nenhum vídeo na fila.</p></div>
+          <div class="call-youtube-fullscreen-actions">
+            <button type="button" class="button" data-exit-fullscreen>Sair da tela cheia</button>
+          </div>
+        </div>
         <button type="button" class="button" data-unlock hidden>Ativar reprodução neste dispositivo</button>
         <div class="call-youtube-controls">
           <button type="button" class="button" data-play disabled>Reproduzir para todos</button>
@@ -83,7 +88,9 @@ export function mountCallYoutube(panel,client,search,setOpen) {
   let state, player, loadedItem, ready = false, disposed = false, deafened = false;
   let lifecycle = 0, searchGeneration = 0, pageToken, query, busy = false, endedItem;
   const playerHost = find('player');
+  const theater = find('theater');
   const fullscreen = find('fullscreen');
+  const exitFullscreen = find('exit-fullscreen');
   const play = find('play');
   const next = find('next');
   const seek = find('seek');
@@ -146,7 +153,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
             ready = true;
             player = event.target;
             player.getIframe().allowFullscreen = true;
-            fullscreen.hidden = !playerHost.requestFullscreen;
+            fullscreen.hidden = !theater.requestFullscreen;
             applyVolume();
             sync(true);
           },
@@ -314,8 +321,16 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     sync(true);
   };
   fullscreen.onclick = async () => {
-    try { await playerHost.requestFullscreen(); }
+    try {
+      await theater.requestFullscreen();
+      exitFullscreen.focus();
+    }
     catch { playback.textContent = 'Use o botão de tela cheia no player do YouTube.'; }
+  };
+  exitFullscreen.onclick = async () => {
+    if (document.fullscreenElement !== theater) return;
+    await document.exitFullscreen();
+    fullscreen.focus();
   };
   function close(restoreFocus=false) {
     dismissed = true;
