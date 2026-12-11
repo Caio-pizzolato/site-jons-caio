@@ -45,7 +45,7 @@ function elapsed(state) {
 
 export function mountCallYoutube(dialog,client,search) {
   dialog.innerHTML = `
-    <header class="call-youtube-header"><h2>YouTube na chamada</h2><button type="button" class="button" data-close>Fechar</button></header>
+    <header class="call-youtube-header"><h2><span class="call-youtube-logo" aria-hidden="true"></span>YouTube na chamada</h2><button type="button" class="button" data-close>Fechar</button></header>
     <div class="call-youtube-grid">
       <section aria-label="Vídeo compartilhado">
         <div class="call-youtube-player" data-player><p>Nenhum vídeo na fila.</p></div>

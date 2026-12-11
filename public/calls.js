@@ -41,7 +41,7 @@ export function mountCalls(root,client,access,userId) {
           </label>
         </div>
         <button class="button call-control" type="button" data-noise hidden aria-pressed="false">${icon('sliders-horizontal')}<span>Reduzir ruído</span></button>
-        <button class="button call-control" type="button" data-youtube hidden>${icon('play')}<span>YouTube</span></button>
+        <button class="button call-control" type="button" data-youtube hidden><span class="call-youtube-logo" aria-hidden="true"></span><span>YouTube</span></button>
         <button class="button call-control" type="button" data-sound hidden>${icon('volume-2')}<span>Ativar som</span></button>
         <button class="button call-control call-hangup" type="button" data-leave hidden>${icon('phone-off')}<span>Sair da chamada</span></button>
       </div>

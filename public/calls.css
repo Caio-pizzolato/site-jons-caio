@@ -135,6 +135,9 @@
 .call-youtube{width:min(1120px,calc(100% - 22px));max-height:calc(100dvh - 22px);padding:clamp(12px,2.6vw,26px);background:#161719;color:#f5f5f6;border:1px solid #ffffff24}
 .call-youtube-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
 .call-youtube-header h2,.call-youtube h3{margin:0}
+.call-youtube-header h2{display:flex;align-items:center;gap:10px}
+.call-youtube-logo{display:inline-grid;place-items:center;width:1.55em;aspect-ratio:1.43;flex:none;border-radius:.28em;background:#ff0033}
+.call-youtube-logo::after{content:"";border-block:.24em solid transparent;border-inline-start:.39em solid #fff;margin-inline-start:.07em}
 .call-youtube h3{font-size:.95rem;margin-top:18px}
 .call-youtube-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(230px,1fr);gap:18px}
 .call-youtube-player{display:grid;place-items:center;min-height:200px;aspect-ratio:16/9;background:#09090a;border-radius:9px;overflow:hidden;color:#bfc0c5}
