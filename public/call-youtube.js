@@ -99,11 +99,24 @@ export function mountCallYoutube(panel,client,search,setOpen) {
   const feedback = find('feedback');
   const playback = find('playback');
   let dragging = false, needsGesture = false, dismissed = false;
+  let localMuted = false, volumeAppliedAt = -Infinity;
   const videos = () => (state?.queue ?? []).filter(item => item && typeof item.key === 'string' && idPattern.test(item.id));
   const current = () => videos().find(item => item.key === state?.playing_item);
 
   function applyVolume() {
-    player?.setVolume?.(deafened ? 0 : Number(volume.value));
+    if (!ready) return;
+    volumeAppliedAt = performance.now();
+    player.setVolume(Number(volume.value));
+    if (deafened || localMuted) player.mute();
+    else player.unMute();
+  }
+  function rememberPlayerVolume() {
+    if (!ready || deafened || performance.now()-volumeAppliedAt < 500) return;
+    const value = player.getVolume();
+    if (!Number.isFinite(value) || value < 0 || value > 100) return;
+    volume.value = String(value);
+    localMuted = player.isMuted();
+    find('volume-value').textContent = localMuted ? 'Mudo' : volume.value+'%';
   }
   function sync(force = false) {
     if (!ready || !current() || panel.hidden) return;
@@ -124,6 +137,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
   }
   function resetPlayer() {
     lifecycle++;
+    rememberPlayerVolume();
     player?.destroy();
     player = loadedItem = endedItem = undefined;
     ready = needsGesture = dragging = false;
@@ -316,7 +330,11 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     const position = Number(seek.value);
     void mutate(s => s.playing_item === item?.key ? {position_seconds:position} : undefined);
   };
-  volume.oninput = () => { find('volume-value').textContent = volume.value+'%'; applyVolume(); };
+  volume.oninput = () => {
+    localMuted = false;
+    find('volume-value').textContent = volume.value+'%';
+    applyVolume();
+  };
   find('unlock').onclick = () => {
     needsGesture = false;
     find('unlock').hidden = true;
@@ -358,6 +376,7 @@ export function mountCallYoutube(panel,client,search,setOpen) {
   }
   const timer = setInterval(() => {
     if (panel.hidden) return;
+    rememberPlayerVolume();
     sync();
   },1250);
   const fallback = setInterval(() => { if (!panel.hidden) void refresh(); },6000);
@@ -370,8 +389,9 @@ export function mountCallYoutube(panel,client,search,setOpen) {
     },
     setDeafened(value) {
       if (deafened === value) return;
+      rememberPlayerVolume();
       deafened = value;
-      if (ready) applyVolume();
+      applyVolume();
     },
     dispose() {
       disposed = true;
