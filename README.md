@@ -57,6 +57,8 @@ A aba reúne as pastas e os arquivos do Drive em um catálogo pesquisável. O si
 
 ## Publicar na Vercel
 
+O YouTube nas chamadas usa `calls-youtube.sql` no Supabase para sincronizar a fila. Para habilitar a busca interna, ative a YouTube Data API v3 no Google Cloud, crie uma chave restrita a essa API e configure `YOUTUBE_API_KEY` como variável privada de produção na Vercel. A reprodução por link usa o player oficial e funciona sem essa chave.
+
 Importe o repositório no painel da Vercel com a raiz do projeto e o preset **Other**. O arquivo `vercel.json` compila o editor e serve a pasta `public`, além da função de publicação.
 
 Para a prévia estática local, rode `npm ci`, `npm run build` e `python -m http.server 8000 --directory public` e abra `http://localhost:8000`. Sem o Supabase configurado, a página exibe o aviso de configuração, sem abrir o acervo.

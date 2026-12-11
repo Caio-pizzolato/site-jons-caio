@@ -10,6 +10,28 @@ const settings = () => ({
 });
 const configured = ({url,key,secret}) => Boolean(url && /^wss:\/\//.test(url) && key && secret);
 const roomService = config => new RoomServiceClient(config.url.replace(/^wss:/,'https:'),config.key,config.secret,{requestTimeout:5});
+const videoId = /^[\w-]{11}$/;
+
+async function searchYoutube(query,token) {
+  const key = process.env.YOUTUBE_API_KEY;
+  requireValue(key,503,'A busca direta precisa da chave do YouTube. Você pode colar um link de vídeo.');
+  requireValue(typeof query === 'string' && query.trim().length >= 2 && query.length <= 120,400,'Digite de 2 a 120 caracteres.');
+  requireValue(token === undefined || (typeof token === 'string' && /^[\w=-]{1,160}$/.test(token)),400,'Página inválida.');
+  const params = new URLSearchParams({part:'snippet',type:'video',videoEmbeddable:'true',videoSyndicated:'true',
+    maxResults:'12',relevanceLanguage:'pt',q:query.trim()});
+  if (token) params.set('pageToken',token);
+  const response = await fetch('https://youtube.googleapis.com/youtube/v3/search?'+params,{
+    headers:{'X-Goog-Api-Key':key},signal:AbortSignal.timeout(8000)
+  });
+  if (response.status === 403 || response.status === 429) {
+    return json({error:'A busca do YouTube está indisponível. Tente mais tarde ou cole um link.'},503);
+  }
+  requireValue(response.ok,502,'O YouTube não respondeu à busca. Tente novamente.');
+  const result = await response.json();
+  return json({items:(result.items ?? []).filter(item => videoId.test(item.id?.videoId)).map(item => ({
+    id:item.id.videoId,title:item.snippet.title,channel:item.snippet.channelTitle
+  })),next:result.nextPageToken || ''});
+}
 
 async function database(request,path,method='GET') {
   const response = await fetch(shared.url+'/rest/v1/'+path,{
@@ -46,6 +68,7 @@ async function handle(request) {
     }
     const [permission] = await database(request,'call_access?select=role&user_id=eq.'+encodeURIComponent(user.id));
     requireValue(permission,403,'Seu perfil ainda não recebeu acesso às chamadas.');
+    if (body.action === 'youtube-search') return await searchYoutube(body.query,body.pageToken);
     if (body.action === 'revoke') {
       requireValue(permission.role === 'owner',403,'Somente o dono pode revogar convites.');
       requireValue(typeof body.userId === 'string' && uuid.test(body.userId),400,'Perfil inválido.');
@@ -60,7 +83,7 @@ async function handle(request) {
       }
       return json({revoked:Boolean(revoked.length),disconnected});
     }
-    if (body.action === 'status') return json({configured:configured(config)});
+    if (body.action === 'status') return json({configured:configured(config),youtubeSearch:Boolean(process.env.YOUTUBE_API_KEY)});
     requireValue(body.action === 'join',400,'Ação inválida.');
     requireValue(configured(config),503,'Chamadas aguardam a configuração do LiveKit.');
     const [profile] = await database(request,'flight_profiles?select=username&user_id=eq.'+encodeURIComponent(user.id));

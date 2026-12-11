@@ -2,6 +2,7 @@ import { checked, dom, labelButton } from './tool-ui.js';
 import { icon, iconNode } from './icons.js';
 import { validBookImage } from './book-media.js';
 import { createCallSounds } from './call-sounds.js';
+import { mountCallYoutube } from './call-youtube.js';
 
 export function mountCalls(root,client,access,userId) {
   root.innerHTML = `<section class="call-hud" aria-label="Sala privada">
@@ -40,6 +41,7 @@ export function mountCalls(root,client,access,userId) {
           </label>
         </div>
         <button class="button call-control" type="button" data-noise hidden aria-pressed="false">${icon('sliders-horizontal')}<span>Reduzir ruído</span></button>
+        <button class="button call-control" type="button" data-youtube hidden>${icon('play')}<span>YouTube</span></button>
         <button class="button call-control" type="button" data-sound hidden>${icon('volume-2')}<span>Ativar som</span></button>
         <button class="button call-control call-hangup" type="button" data-leave hidden>${icon('phone-off')}<span>Sair da chamada</span></button>
       </div>
@@ -66,7 +68,7 @@ export function mountCalls(root,client,access,userId) {
   const preferences = root.querySelector('.private-call-settings');
   const join = find('join');
   const sounds = createCallSounds();
-  let call, disposed = false, available = false, connectionState = 'disconnected', previewPending = false;
+  let call, youtube, disposed = false, available = false, connectionState = 'disconnected', previewPending = false;
   const participantsById = new Map();
   const profiles = new Map();
   const pendingProfiles = new Set();
@@ -273,6 +275,10 @@ export function mountCalls(root,client,access,userId) {
     if (disposed) return;
     connectionState = connection;
     const connected = connection === 'connected';
+    if (connection === 'disconnected') {
+      youtube?.dispose();
+      youtube = undefined;
+    } else youtube?.setDeafened(deafened);
     if (!connected || (volumeTarget?.screen && !volumeTarget.avatar.isConnected)) closeVolume();
     find('network').hidden = !connected;
     if (!connected) renderNetwork(null);
@@ -288,7 +294,7 @@ export function mountCalls(root,client,access,userId) {
     join.disabled = !available || pendingControls.has('join');
     preferences.hidden = !connected;
     find('leave').hidden = !busy;
-    for (const control of ['mic','deafen','share-controls','noise']) find(control).hidden = !connected;
+    for (const control of ['mic','deafen','share-controls','noise','youtube']) find(control).hidden = !connected;
     labelControl(find('mic'),mic ? 'Silenciar microfone' : 'Ativar microfone',mic ? 'mic' : 'mic-off');
     labelControl(find('deafen'),deafened ? 'Voltar a ouvir' : 'Silenciar chamada',deafened ? 'volume-x' : 'headphones');
     find('deafen').setAttribute('aria-pressed',String(deafened));
@@ -382,6 +388,16 @@ export function mountCalls(root,client,access,userId) {
   });
   bind('mic',async () => { await call.toggleMic(); await refreshDevices(); });
   bind('deafen',() => call.toggleDeafen());
+  find('youtube').onclick = () => {
+    if (connectionState !== 'connected') return;
+    if (!youtube) {
+      const dialog = dom('dialog','call-youtube');
+      hud.after(dialog);
+      youtube = mountCallYoutube(dialog,client,(query,pageToken) => api('youtube-search',{query,pageToken}));
+      youtube.setDeafened(hud.dataset.deafened === 'true');
+    }
+    youtube.open();
+  };
   find('share-source').onchange = () => {
     find('share-audio-option').hidden = find('share-source').value === 'monitor';
   };
@@ -507,6 +523,7 @@ export function mountCalls(root,client,access,userId) {
     document.removeEventListener('visibilitychange',refreshVisible);
     document.removeEventListener('pointerdown',dismissVolume);
     volumePanel.remove();
+    youtube?.dispose();
     call?.close();
     sounds.close();
   };
